@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffaf3">
+<title>Twiggy Genie — Order what you're craving</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="brand-mark">✳</span><span>twiggy<span class="genie-word">genie</span></span></div>
+  <div class="header-right"><span class="location" id="city-label">Choose your city</span><button class="soft-btn" id="open-profile">Profile</button><button class="plain-btn" id="logout" hidden>Sign out</button></div>
+</header>
+<main class="shell">
+  <section class="left-panel" aria-label="Chat with Genie">
+    <div class="chat-top"><div class="avatar">✳</div><div><h1>Genie</h1><span class="online"><span></span> Your food assistant</span></div><button class="plain-btn new-chat" id="new-chat">New chat</button></div>
+    <div class="chat-feed" id="feed" aria-live="polite">
+      <div class="welcome" id="welcome">
+        <div class="welcome-symbol">✳</div>
+        <h2>What are you craving?</h2>
+        <p>Tell me what you like, your budget, and how soon you want it. I'll find something that fits.</p>
+        <div class="prompts" id="prompts">
+          <button data-prompt="Something spicy under ₹300 in 30 minutes, no peanuts"> <span class="prompt-icon">♨</span><strong>Spicy & speedy</strong><small>Under ₹300, in 30 minutes</small><span class="arrow">↗</span></button>
+          <button data-prompt="Find me a light Jain lunch"><span class="prompt-icon">❋</span><strong>A light lunch</strong><small>Jain-friendly options</small><span class="arrow">↗</span></button>
+          <button data-prompt="Chicken biryani for two"><span class="prompt-icon">◎</span><strong>Dinner for two</strong><small>Find biryani nearby</small><span class="arrow">↗</span></button>
+          <button data-prompt="A dessert under ₹150"><span class="prompt-icon">✦</span><strong>Something sweet</strong><small>Under ₹150</small><span class="arrow">↗</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="composer-wrap">
+      <div class="quick-actions" id="quick-actions" hidden><button data-quick="yes">Confirm order</button><button data-quick="no">Not now</button><button data-quick="preview">Review again</button></div>
+      <form class="composer" id="composer"><input id="message" aria-label="Message Genie" maxlength="2000" autocomplete="off" placeholder="Tell Genie what you want to eat…" required><button type="submit" id="send" aria-label="Send message">↑</button></form>
+      <p class="helper">Genie checks your diet and allergens. It will always ask before placing an order.</p>
+    </div>
+  </section>
+  <aside class="right-panel">
+    <section class="panel cart-panel">
+      <div class="panel-heading"><div><h2>Your cart</h2><p id="cart-count">0 items</p></div><span class="pill" id="cart-eta">— min</span></div>
+      <div class="empty" id="empty-cart"><div class="empty-icon">◫</div><strong>Your cart is empty</strong><p>Ask Genie to find something delicious.</p></div>
+      <div id="cart-items"></div>
+      <div class="summary"><div><span>Subtotal</span><strong id="subtotal">₹0</strong></div><div><span>Default budget</span><strong id="budget-display">₹500</strong></div><div class="total"><span>Total</span><strong id="total">₹0</strong></div></div>
+      <button class="primary-btn" id="preview" disabled>Review order</button>
+    </section>
+    <section class="panel profile-panel"><div class="panel-heading"><h2>Your preferences</h2><button class="text-btn" id="edit-profile">Edit</button></div><div id="preferences" class="preferences"><span class="tag">Vegetarian</span><span class="tag">No allergies selected</span></div><p id="address-label" class="address">Add a delivery address in your profile.</p></section>
+    <section class="panel track-panel" id="track-panel" hidden><div class="panel-heading"><h2>Order status</h2><span class="pill green" id="order-status">PLACED</span></div><div class="steps" id="steps"></div><button class="soft-btn" id="cancel">Cancel order</button></section>
+    <section class="trace-panel"><details open><summary>Tool activity <span id="trace-count">0</span></summary><div id="trace" class="traces"><p>Tool calls will appear here as Genie works.</p></div></details></section>
+  </aside>
+</main>
+<dialog id="account">
+  <form id="account-form">
+    <div class="dialog-title"><div><span class="eyebrow">TWIGGY GENIE</span><h2 id="dialog-heading">Get started</h2><p id="dialog-description">Set your preferences to try food ordering.</p></div><button class="plain-btn" type="button" id="close-dialog" aria-label="Close">×</button></div>
+    <div class="modes" id="account-modes"><button type="button" data-mode="demo" class="active">Try demo</button><button type="button" data-mode="signup">Sign up</button><button type="button" data-mode="login">Log in</button></div>
+    <div id="credentials" hidden><label>Email<input type="email" id="email" autocomplete="email"></label><label>Password<input type="password" id="password" minlength="8" maxlength="128" autocomplete="current-password"></label></div>
+    <div id="profile-fields">
+      <div class="form-row"><label>City<select id="city"><option>Bengaluru</option><option>Mumbai</option><option>Delhi</option><option>Hyderabad</option><option>Chennai</option><option>Pune</option></select></label><label>Diet<select id="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label></div>
+      <label>Allergens</label><div class="allergen-grid" id="allergen-grid"></div>
+      <label>Default budget (₹)<input type="number" id="budget" min="1" max="100000" value="500" required></label>
+      <label>Delivery address<input id="address" maxlength="500" placeholder="Street, area, landmark (optional for demo)"></label>
+      <details><summary>Delivery coordinates (optional)</summary><div class="form-row"><label>Latitude<input type="number" id="lat" step="any" min="-90" max="90" placeholder="12.97"></label><label>Longitude<input type="number" id="lng" step="any" min="-180" max="180" placeholder="77.59"></label></div><small>Without coordinates, a city-centre estimate is used.</small></details>
+    </div>
+    <p class="form-error" id="form-error" role="alert"></p><button type="submit" class="primary-btn" id="account-submit">Start ordering</button>
+    <p class="helper">Demo orders are simulated. No payments or actual deliveries.</p>
+  </form>
+</dialog>
+<script src="/assets/app.js" defer></script>
+</body>
+</html>
