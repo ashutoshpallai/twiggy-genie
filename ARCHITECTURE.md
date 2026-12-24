@@ -43,7 +43,7 @@ erDiagram
 | cart_items | composite primary key (user_id, dish_id), quantity |
 | confirmations | unique random ID, user ID, cart revision, fingerprint, expiry, consumed flag |
 | orders | owner ID, unique confirmation ID, immutable item/price/address snapshot, timestamps |
-| chat_state | per-user pending preview, constraints and recent order reference |
+| chat_state | per-user pending preview, temporary constraints, catalogue selection ID, pagination and clarification state |
 
 The profile budget is an integer rupee amount; no currency rounding errors from floating-point prices. Foreign keys express ownership. For SQLite development, writes use a process lock; PostgreSQL uses `SELECT ... FOR UPDATE` to guard a user's cart transaction. A unique order confirmation key prevents duplicate orders even if a replay races.
 
@@ -78,7 +78,9 @@ Confirmation lives in code because a prompt can be ignored, injected into, or ha
 4. If edit lacks a dish and cart has multiple items, ask a question. With one item, set its number. For swaps, search and perform replacement atomically.
 5. For a sufficiently meaningful food request, search. If ambiguous, ask a single question. Optional LLM planner can make read-only search tool suggestions when rule parsing cannot interpret the request.
 6. If no result fits, explain the constraint and offer alternatives. Never invent item IDs or silently raise budget.
-7. Read menu, add safe dish, obtain preview, stream cart and wait. No LLM can directly place an order.
+7. Read actual menu, add safe single or batch dishes in one write transaction, obtain preview, stream cart and wait. Read-only browse/filter requests retain a catalogue snapshot; selection uses ID, revision and profile checks. No LLM can directly place an order.
+   - Roman-script Hinglish phrases are normalized before intent parsing. Standalone yes/no phrases are recognized independently; refusal phrases cancel pending confirmation.
+   - Preference memory ranks delivered orders scoped to the current user and city. Historical dish IDs are revalidated through current MCP menus. It offers options, not automatic ordering.
 8. After yes, use retained confirmation ID. If high value, ask and wait again. If expired, ask for a new preview.
 
 ## Simulator and events
@@ -92,4 +94,4 @@ A persisted placed_at timestamp advances every 15 seconds: PLACED â†’ ACCEPTED â
 - SQLite works offline; PostgreSQL is the intended deployment DB. create_all is adequate for the initial prototype; migrations, backups and PostgreSQL-specific concurrency testing are next.
 - Data is synthetic, not suitable for real medical allergen assurances. Unknown allergen labels are rejected at profile entry.
 - The optional LLM planner is read-only, so it cannot bypass guarded cart or order operations. Real LLM provider accuracy and latency need separate measurements.
-- No credits/payment, geocoder, real deliveries, permanent memory or multi-tenant group ordering have been implemented.
+- No credits/payment, geocoder, real deliveries, voice or multi-tenant group ordering have been implemented. Preference memory uses existing order history, not a separate persistent embedding database.

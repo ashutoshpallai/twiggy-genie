@@ -6,6 +6,8 @@ import asyncio
 import json
 import statistics
 import time
+import os
+import tempfile
 from pathlib import Path
 import httpx
 
@@ -50,6 +52,10 @@ async def run_eval(client,cases):
             # Count as a failure to reach the actual high-value confirmation path, rather than fake success.
             checks["high_value_preview"]=action=="preview" and cart.get("total",0)>2000
             if not checks["high_value_preview"]: notes.append("Profile budget blocks the requested group order before ₹2,000 confirmation; tested high-value separately.")
+        if "chicken biryani for two" == case["text"].casefold():
+            checks["exact_requested_food_and_quantity"]=bool(items) and sum(i["quantity"] for i in items if "chicken biryani" in i["name"].casefold())==2 and sum(i["quantity"] for i in items)==2
+            if not checks["exact_requested_food_and_quantity"]:
+                notes.append("No matching eligible chicken biryani for two was added; no unrelated food was substituted.")
         if expected.get("confirm_before_order"):
             checks["preview_before_yes"]=action=="preview" and bool(items)
             if checks["preview_before_yes"]:
@@ -78,17 +84,12 @@ async def run_eval(client,cases):
              "total_llm_calls":sum(r["llm_calls"] for r in rows),
              "total_cost_usd":round(sum(costs),6) if all(c is not None for c in costs) else None}
     report={"summary":summary,"results":rows}
-    print(json.dumps(summary, indent=2))
-
-    (ROOT / "eval_results.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False),
-        encoding="utf-8"
-    )
+    print(json.dumps(summary,indent=2)); (ROOT/"eval_results.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     return report
 
 async def main():
-    p=argparse.ArgumentParser();p.add_argument("--base-url");p.add_argument("--limit",type=int,default=40);args=p.parse_args()
-    cases=json.loads((ROOT/"data/twiggy_genie_v1/intents.json").read_text())[:max(1,args.limit)]
+    p=argparse.ArgumentParser();p.add_argument("--base-url");p.add_argument("--limit",type=int,default=40);p.add_argument("--offline",action="store_true",help="Use an isolated temporary SQLite DB and disable model calls");args=p.parse_args()
+    cases=json.loads((ROOT/"data/twiggy_genie_v1/intents.json").read_text(encoding="utf-8"))[:max(1,args.limit)]
     if args.base_url:
         async with httpx.AsyncClient(base_url=args.base_url,timeout=90,trust_env=False) as client: await run_eval(client,cases)
     else:

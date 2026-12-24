@@ -16,6 +16,8 @@ from mcp.client.streamable_http import streamable_http_client
 from app.auth import read_profile
 from app.db import Session, ChatState
 from app.schemas import normalize_allergens
+from app.conversation import normalize_message, MEMORY_REQUEST, LAST_ORDER_REQUEST, REFINEMENT
+from app.memory import past_choices
 
 YES=re.compile(r"^(yes|yes please|confirm|confirm order|place order|place it|go ahead|sure|haan|ha|ok|okay|proceed)[.! ]*$",re.I)
 NO=re.compile(r"^(no|no thanks|stop|don't order|do not order|not now)[.! ]*$",re.I)
@@ -109,7 +111,7 @@ def requested_dish(text):
     # treating "tandoori chicken" or "mutton keema" as any chicken/mutton item.
     if len(match.split()) == 1:
         cleaned = re.sub(
-            r"\b(?:i|me|my|am|want|would|like|love|please|can|you|could|order|add|get|find|give|show|suggest|recommend|list|browse|display|all|every|available|catalogue|catalog|menu|types?|results?|swap|replace|remove|make|instead|with|of|chinese|south|north|indian|something|some|another|other|different|options?|dish(?:es)?|food|a|an|the|and|spicy|mild|light|less|more|hot|sweet|healthy|vegetarian|veg|nonveg|jain|dinner|lunch|breakfast|snack|portions?|servings?|one|two|three|four|five|six|seven|eight|nine|ten|x)\b|\d+",
+            r"\b(?:i|me|my|am|want|would|like|love|please|can|you|could|order|add|get|find|give|show|suggest|recommend|list|browse|display|all|every|available|catalogue|catalog|menu|types?|results?|swap|replace|remove|make|set|change|quantity|to|instead|with|of|chinese|south|north|indian|something|some|another|other|different|options?|dish(?:es)?|food|a|an|the|and|spicy|mild|light|less|more|hot|sweet|healthy|vegetarian|veg|nonveg|jain|dinner|lunch|breakfast|snack|portions?|servings?|one|two|three|four|five|six|seven|eight|nine|ten|x)\b|\d+",
             " ", phrase
         )
         cleaned = " ".join(re.findall(r"[a-z]+", cleaned))
@@ -267,8 +269,13 @@ def parse_constraints(text,profile,previous=None):
     extra=set(f.get("exclude_allergens",[]))
     for a,p in ALLERGEN_PATTERNS.items():
         if re.search(rf"(?:\bno\b|without|avoid|allergic to|don't contain|free from)\s+(?:any\s+)?(?:{p})\b|(?:{p})[- ]free\b",t): extra.add(a)
-    if re.search(r"\b(?:no|without|allergic to|avoid)\s+nuts?\b",t):
-        extra.update(("peanut","tree_nut"))
+    # Apply every recognized label in a coordinated exclusion list ("no peanuts or dairy").
+    exclusion=re.findall(r"\b(?:no|without|avoid|allergic to|free from)\s+([^,;.!?]+)",t)
+    for phrase in exclusion:
+        phrase=re.split(r"\b(?:under|within|below|for|in|but|and i|and order|and add)\b",phrase,maxsplit=1)[0]
+        for a,p in ALLERGEN_PATTERNS.items():
+            if re.search(r"\b(?:"+p+r")\b",phrase): extra.add(a)
+        if re.search(r"\bnuts?\b",phrase): extra.update(("peanut","tree_nut"))
     if extra: f["exclude_allergens"]=sorted(extra)
     return f
 
@@ -290,13 +297,16 @@ def intent(text):
         match=re.search(r"\b("+values+r")\s*(?:[x×]\s*)?"+re.escape(dish_query)+r"s?\b",t)
     if not match:
         match=re.search(r"\b("+values+r")\s+(?:portions?|servings?|orders?|paneer|chicken|mutton|lamb|beef|pork|fish|prawn|egg|veg|dosa|biryanis?|idli|bowls?)\b",t)
-    if match: qty=number(match.group(1))
+    named_edit=re.search(r"\b(?:make|set|change)\s+(.+?)\s+(?:to\s+)?("+values+r")\s*[.!]?$",t)
+    if named_edit and dish_query: match=named_edit; qty=number(named_edit.group(2))
+    elif match: qty=number(match.group(1))
     spicy_low=bool(re.search(r"less spicy|not spicy|mild|low spice|light",t))
     spicy_high=bool(re.search(r"\bspicy\b|high spice|extra hot",t)) and not spicy_low
     broad=bool(re.search(r"\b(?:jain|vegetarian|veg|eggetarian|dinner|lunch|breakfast|snack|spicy|gluten[- ]free|dairy[- ]free)\b",t))
     return {"query":query,"dish_query":dish_query,"cuisine":cuisine,"quantity":qty,
             "min_spice":3 if spicy_high else None,"max_spice":2 if spicy_low else None,
-            "broad":broad,"edit":bool(re.search(r"\bmake (?:it|that)|\bquantity\b|\badd another",t)),
+            "broad":broad,"edit":bool(re.search(r"\bmake (?:it|that)|\bquantity\b|\badd another",t) or named_edit),
+            "spice_edit":bool(re.search(r"\bmake (?:it|that) (?:less|more) spicy\b",t)),
             "swap":bool(re.search(r"\bswap\b|\breplace\b|\binstead\b",t))}
 
 def named_batch_plans(text):
@@ -344,6 +354,10 @@ def preview_text(p):
 
 async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
     profile=read_profile(uid); state=load_state(uid)
+    raw_text=text
+    text=normalize_message(text)
+    if not text:
+        return "What kind of food would you like?", "clarify"
     try:
         async with connect(token) as session:
             async def call(name,args=None):
@@ -386,17 +400,34 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
             wants_browse = bool(BROWSE_REQUEST.search(lower)) and (
                 not OTHER_REQUEST.search(lower) or bool(re.search(r"\b(?:all|every)\b",lower))
             )
-            wants_alternatives = wants_browse or bool(ALTERNATIVE_REQUEST.search(lower))
+            refine = bool(REFINEMENT.search(lower)) and "last_search" in state and state.get("last_mode") in ("catalogue","alternatives","order") and not re.search(r"\b(?:add|order|buy|swap|replace|remove)\b",lower)
+            if refine and state.get("last_mode")=="catalogue": wants_browse=True
+            wants_alternatives = wants_browse or bool(ALTERNATIVE_REQUEST.search(lower)) or refine
+            if re.search(r"\bmake (?:it|that) (?:less|more) spicy\b",lower) and not state.get("last_mode")=="catalogue":
+                wants_alternatives=False; refine=False
             allergy=re.search(r"allergic to\s+([^,.!?;]+)",lower)
-            if allergy and not (
-                any(re.search(pattern,allergy.group(1)) for pattern in ALLERGEN_PATTERNS.values())
-                or re.search(r"\bnuts?\b", allergy.group(1))
+            if allergy and any(
+                not (any(re.search(r"\b(?:"+pattern+r")\b",part) for pattern in ALLERGEN_PATTERNS.values())
+                     or re.search(r"\bnuts?\b",part))
+                for part in re.split(r"\band\b|\bor\b",re.split(r"\b(?:under|within|below|for|but)\b",allergy.group(1),maxsplit=1)[0])
+                if part.strip()
             ):
                 state.pop("pending", None)
                 state.pop("second_yes", None)
                 state.pop("suggestions", None)
                 save_state(uid, state)
                 return "The catalogue cannot verify that allergen. I will not add food based on an unverified allergy. Please choose from the supported allergy labels or ask the restaurant directly.", "blocked"
+            # The synthetic dataset only verifies seven allergen labels. Do not
+            # silently ignore an explicit unrecognized ingredient exclusion.
+            for phrase in re.findall(r"\b(?:no|without|avoid|allergic to|free from)\s+([^,;.!?]+)",lower):
+                phrase=re.split(r"\b(?:under|within|below|for|in|but|and i|and order|and add)\b",phrase,maxsplit=1)[0]
+                parts=re.split(r"\band\b|\bor\b",phrase)
+                if any(part.strip() and not (
+                    any(re.search(r"\b(?:"+pattern+r")\b",part) for pattern in ALLERGEN_PATTERNS.values())
+                    or re.search(r"\bnuts?\b",part))
+                    for part in parts):
+                    state.pop("pending",None);state.pop("second_yes",None);clear_suggestions(state);save_state(uid,state)
+                    return "The catalogue cannot verify that ingredient exclusion. I won't add an unverified dish. Please choose a supported allergy label or check with the restaurant.", "blocked"
             if re.search(r"\btrack\b|where is my order|order status",lower):
                 o=await call("track_order",{});await emit({"type":"order","order":o})
                 return f"Your order is {o['status'].replace('_',' ').lower()}. Total ₹{o['total']}.","tracked"
@@ -425,22 +456,57 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                 return catalogue_text(page),"catalogue"
             existing=await call("view_cart")
             # A suggestion selection must retain the original constraints even when the cart is empty.
-            continuing = bool(existing["items"]) or bool(option_match) or (
+            continuing = bool(existing["items"]) or bool(option_match) or refine or bool(state.get("awaiting_clarification")) or (
                 wants_alternatives and not wants_browse and bool(state.get("last_search"))
             )
             f=parse_constraints(text,profile,state.get("constraints") if continuing else None)
             state.pop("pending",None); state.pop("second_yes",None)
             if not option_match:
                 clear_suggestions(state)
-            state["constraints"]=f; save_state(uid,state)
+            state["constraints"]=f; state.pop("awaiting_clarification",None); save_state(uid,state)
             plan=intent(text)
             if lower in ("preview","checkout","place my order","order this","show preview"):
                 pass
+            elif MEMORY_REQUEST.fullmatch(lower):
+                repeat=bool(LAST_ORDER_REQUEST.search(lower))
+                history=past_choices(uid,profile["city"],repeat=repeat)
+                if not history:
+                    return "I don't have any delivered orders for you in this city yet. What dish would you like to try?", "clarify"
+                cap=min(profile["budget"],f.get("max_total",profile["budget"]))-existing["total"]
+                options=[]
+                menus={}
+                for item in history:
+                    rid=item["restaurant_id"]
+                    if rid not in menus:
+                        # The history contains data, not commands. Current menus are authoritative.
+                        try:
+                            menus[rid]=await call("get_menu",{"restaurant_id":rid,**{k:v for k,v in f.items() if k!="max_total"}})
+                        except ToolFailure:
+                            menus[rid]=None
+                    current=menus[rid]
+                    if not current or not current["is_open"]: continue
+                    dish=next((d for d in current["dishes"] if d["dish_id"]==item["dish_id"]),None)
+                    if dish and dish["price"]*item["quantity"]<=cap:
+                        options.append(dict(dish,restaurant_name=current["restaurant_name"],requested_quantity=item["quantity"]))
+                if not options or (repeat and (len(options)!=len(history) or sum(i["price"]*i["requested_quantity"] for i in options)>cap)):
+                    return "Your past order is no longer available within your current preferences and budget. Would you like to see fresh options? Your cart is unchanged.","alternative"
+                state["suggestions"]=options
+                state["suggestions_mode"]="catalogue"
+                state["catalogue_id"]=uuid.uuid4().hex
+                state["suggestions_page"]=1
+                state["suggestions_profile"]=catalogue_profile_key(profile)
+                state["suggestions_cart_revision"]=existing["revision"]
+                state["last_mode"]="memory"
+                save_state(uid,state)
+                page=catalogue_page(options,1,state["catalogue_id"],cap)
+                page["summary"]=("From your last delivered order: " if repeat else "Based on your delivered orders: ")+page["summary"]
+                await emit({"type":"catalogue","catalogue":page})
+                return catalogue_text(page),"catalogue"
             elif option_match:
                 options = state.get("suggestions", [])
                 if not selections or any(not 1 <= index <= len(options) for index,_ in selections):
                     return "Choose valid, unique option numbers and quantities, e.g. 'add options 1, 3 x 2'.", "clarify"
-                if state.get("suggestions_mode") == "catalogue" and (
+                if state.get("suggestions_profile") is not None and (
                     state.get("suggestions_profile") != catalogue_profile_key(profile) or
                     state.get("suggestions_cart_revision") != existing["revision"]
                 ):
@@ -478,10 +544,10 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                     items.append({"dish_id":choice["dish_id"],"quantity":qty})
                     cap-=choice["price"]*qty
                 await call("add_to_cart",{"items":items,"expected_revision":existing["revision"],**f})
-            elif (plan["edit"] and not wants_alternatives) or plan["swap"] or "remove " in lower:
+            elif (plan["edit"] and not wants_alternatives) or plan["swap"] or plan["spice_edit"] or "remove " in lower:
                 if not existing["items"]:
                     return "Your cart is empty. Which dish would you like to order?", "clarify"
-                source = intent(lower.split(" for ", 1)[0])["dish_query"] if plan["swap"] else plan["dish_query"]
+                source = intent(lower.split(" for ", 1)[0])["dish_query"] if plan["swap"] else ("" if plan["spice_edit"] else plan["dish_query"])
                 matched = [i for i in existing["items"] if source and dish_name_matches(i["name"], source)]
                 if len(matched) > 1 or (not matched and (source or len(existing["items"]) != 1)):
                     return "Which dish in your cart should I change?", "clarify"
@@ -490,15 +556,23 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                     updated=await call("add_to_cart",{"dish_id":old["dish_id"],"operation":"remove","quantity":0})
                     await emit({"type":"cart","cart":updated})
                     if not updated["items"]: return "Removed the dish. Your cart is now empty.","cart"
-                elif plan["edit"]:
+                elif plan["edit"] and not plan["spice_edit"] and not plan["swap"]:
                     await call("add_to_cart",{"dish_id":old["dish_id"],"operation":"set","quantity":old["quantity"]+1 if "add another" in lower else plan["quantity"],**f})
                 else:
                     # A swap preserves quantity and budget; backend applies deletion and addition atomically.
                     cap=min(f.get("max_total",profile["budget"]),profile["budget"])-existing["total"]+old["line_total"]
                     args={"max_price":max(1,cap//old["quantity"]),"limit":20,"sort_by":"rating"}
                     args.update({k:v for k,v in f.items() if k!="max_total"})
-                    if "less spicy" in lower: args["max_spice"]=max(0,old["spice_level"]-1)
+                    if "less spicy" in lower:
+                        if old["spice_level"]<=0: return "That dish is already at the lowest spice level. Your cart is unchanged.","alternative"
+                        args["max_spice"]=old["spice_level"]-1
+                    if "more spicy" in lower:
+                        if old["spice_level"]>=5: return "That dish is already at the highest spice level. Your cart is unchanged.","alternative"
+                        args["min_spice"]=old["spice_level"]+1
                     target_name = ""
+                    if plan["spice_edit"]:
+                        target_name=base_dish_name(old["name"])
+                        args["query"]=target_name
                     if " for " in lower:
                         target=intent(lower.split(" for ",1)[1])
                         target_name=target["dish_query"]
@@ -530,15 +604,25 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                 if wants_alternatives and not wants_browse and not args and not plan["broad"]:
                     args.update(state.get("last_search", {}))
                     requested_name=state.get("last_dish_query", "")
-                optional=None if wants_browse else await model_search_plan(text,profile,session,emit,stats)
+                if refine:
+                    prior=dict(state.get("last_search",{}))
+                    if plan["min_spice"] is not None: prior.pop("max_spice",None)
+                    if plan["max_spice"] is not None: prior.pop("min_spice",None)
+                    if not requested_name: requested_name=state.get("last_dish_query","")
+                    args={**prior,**args}
+                optional=None if wants_browse or args or plan["broad"] else await model_search_plan(raw_text,profile,session,emit,stats)
                 if optional and "args" in optional:
                     suggestions={k:v for k,v in optional["args"].items() if k in ("query","cuisine","max_price","min_rating","max_eta_minutes","min_spice","max_spice","sort_by") and v is not None}
                     # A deterministic interpretation wins over the model. For unfamiliar requests,
                     # use its actual read-only search tool call. Account constraints are applied below.
-                    if not args and not plan["broad"]:
+                    if not args and not plan["broad"] and suggestions:
                         args=suggestions
-                if not args and not plan["broad"] and not f and not wants_alternatives:
-                    return (optional or {}).get("question","What kind of food would you like, or what is your budget?"),"clarify"
+                        # Model-derived discovery is read-only until the user selects an exact item.
+                        wants_alternatives=True
+                if not args and not plan["broad"] and not wants_alternatives:
+                    state["awaiting_clarification"]=True
+                    save_state(uid,state)
+                    return "What kind of food would you like, or what is your budget?","clarify"
                 qty=plan["quantity"]
                 if qty<1 or qty>100: return "Please choose between 1 and 100 portions.","clarify"
                 cap=min(profile["budget"],f.get("max_total",profile["budget"]))-existing["total"]
@@ -546,6 +630,7 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                 if max_each<=0:
                     return "Your cart already reaches the budget. Remove an item or update your budget directly in your profile.","blocked"
                 # Store only discovery filters, not the earlier cart's remaining price or quantity.
+                state["last_mode"]="catalogue" if wants_browse else ("alternatives" if wants_alternatives else "order")
                 state["last_dish_query"] = requested_name
                 state["last_search"] = {
                     k: v for k, v in args.items()
@@ -587,14 +672,18 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                             "alternative",
                         )
                     state["suggestions"] = options
+                    state["suggestions_profile"]=catalogue_profile_key(profile)
+                    state["suggestions_cart_revision"]=existing["revision"]
                     save_state(uid, state)
                     return option_text(options), "alternative"
                 if not choices:
                     if qty>=5 and profile["budget"]<=2000:
                         # Check typical prices to explain why a group order cannot fit. Never bypass the budget.
-                        return f"{qty} portions do not fit your ₹{profile['budget']} budget. A group order could exceed ₹2,000 and would require an extra confirmation. Would you like fewer portions or to update your budget in your profile?","high_confirmation"
+                        return f"I found no safe listing for all {qty} portions within your ₹{profile['budget']} budget. Orders above ₹2,000 need a second confirmation and must still fit your profile budget. Would you like fewer portions or another dish?","blocked"
                     label=requested_name or plan["query"] or plan["cuisine"] or "dish"
-                    return f"I couldn't find a safe {label} within your diet, allergy, budget and delivery constraints. Would you like me to look for an alternative?","alternative"
+                    state["awaiting_clarification"]=True
+                    save_state(uid,state)
+                    return f"I couldn't find a safe {label} within your diet, allergy, budget and delivery constraints. Your cart is unchanged. Would you like a different dish or a smaller quantity?","alternative"
                 # Choose a safe dish, verify against the actual menu, then add using the same MCP server.
                 choice=choices[0]
                 menu=await call("get_menu",{"restaurant_id":choice["restaurant_id"]})
@@ -624,7 +713,7 @@ async def stream_chat(uid,token,text,catalogue_id=None):
                 await emit({"type":"delta","text":word})
                 await asyncio.sleep(0)
             input_price=os.getenv("LLM_INPUT_PRICE");output_price=os.getenv("LLM_OUTPUT_PRICE")
-            cost=0.0 if stats["llm_calls"]==0 else (
+            cost=None if stats["llm_errors"] else 0.0 if stats["llm_calls"]==0 else (
                  (stats["input_tokens"]*float(input_price)+stats["output_tokens"]*float(output_price))/1e6
                  if input_price and output_price else None)
             await emit({"type":"done","action":action,"stats":{**stats,"latency_ms":round((time.perf_counter()-start)*1000,2),"cost_usd":cost}})

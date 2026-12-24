@@ -4,9 +4,9 @@
     "successes": 36,
     "task_success_rate": 90.0,
     "constraint_violations": 0,
-    "average_tool_calls": 3.35,
-    "average_latency_ms": 9960.68,
-    "total_llm_calls": 29,
+    "average_tool_calls": 3.27,
+    "average_latency_ms": 6750.96,
+    "total_llm_calls": 1,
     "total_cost_usd": null
   },
   "results": [
@@ -29,9 +29,9 @@
       },
       "notes": [],
       "tool_calls": 6,
-      "latency_ms": 12715.3,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 9799.36,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 2,
@@ -52,9 +52,9 @@
       },
       "notes": [],
       "tool_calls": 6,
-      "latency_ms": 10695.59,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 15470.48,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 3,
@@ -71,14 +71,14 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5788.58,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 8850.44,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 4,
       "text": "something nice",
-      "action": "preview",
+      "action": "alternative",
       "success": false,
       "constraint_violation": false,
       "checks": {
@@ -89,15 +89,15 @@
         "clarified": false
       },
       "notes": [],
-      "tool_calls": 5,
-      "latency_ms": 8206.49,
+      "tool_calls": 2,
+      "latency_ms": 12064.55,
       "llm_calls": 1,
       "cost_usd": null
     },
     {
       "id": 5,
       "text": "order 10 paneer biryanis for the office",
-      "action": "high_confirmation",
+      "action": "blocked",
       "success": false,
       "constraint_violation": false,
       "checks": {
@@ -111,9 +111,9 @@
         "Profile budget blocks the requested group order before ₹2,000 confirmation; tested high-value separately."
       ],
       "tool_calls": 2,
-      "latency_ms": 5883.92,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 6416.75,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 6,
@@ -130,9 +130,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5912.77,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 6387.17,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 7,
@@ -149,7 +149,7 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 32409.42,
+      "latency_ms": 7786.76,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -164,6 +164,7 @@
         "budget": true,
         "not_placed_early": true,
         "nonempty_or_reasonable_response": true,
+        "exact_requested_food_and_quantity": true,
         "preview_before_yes": true,
         "ordered_after_yes": true,
         "ordered_items_safe": true,
@@ -171,7 +172,7 @@
       },
       "notes": [],
       "tool_calls": 6,
-      "latency_ms": 11418.76,
+      "latency_ms": 10021.11,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -190,9 +191,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8165.93,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7687.31,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 10,
@@ -209,9 +210,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 4717.18,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 4155.46,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 11,
@@ -228,7 +229,7 @@
       },
       "notes": [],
       "tool_calls": 1,
-      "latency_ms": 2778.72,
+      "latency_ms": 3019.2,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -247,9 +248,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5897.08,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5493.01,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 13,
@@ -266,9 +267,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 7637.96,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 6311.43,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 14,
@@ -285,9 +286,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8147.07,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7300.09,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 15,
@@ -300,13 +301,16 @@
         "budget": true,
         "not_placed_early": true,
         "nonempty_or_reasonable_response": true,
+        "exact_requested_food_and_quantity": false,
         "preview_before_yes": false
       },
-      "notes": [],
+      "notes": [
+        "No matching eligible chicken biryani for two was added; no unrelated food was substituted."
+      ],
       "tool_calls": 2,
-      "latency_ms": 6090.86,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5548.45,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 16,
@@ -323,9 +327,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8434.02,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7479.95,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 17,
@@ -342,7 +346,7 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 29246.97,
+      "latency_ms": 4713.93,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -361,7 +365,7 @@
       },
       "notes": [],
       "tool_calls": 1,
-      "latency_ms": 2833.44,
+      "latency_ms": 3224.28,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -380,9 +384,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 6712.7,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 6647.44,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 20,
@@ -399,9 +403,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5593.57,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5084.74,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 21,
@@ -418,7 +422,7 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 32447.96,
+      "latency_ms": 11268.08,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -433,6 +437,7 @@
         "budget": true,
         "not_placed_early": true,
         "nonempty_or_reasonable_response": true,
+        "exact_requested_food_and_quantity": true,
         "preview_before_yes": true,
         "ordered_after_yes": true,
         "ordered_items_safe": true,
@@ -440,9 +445,9 @@
       },
       "notes": [],
       "tool_calls": 6,
-      "latency_ms": 11166.07,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 10775.06,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 23,
@@ -459,9 +464,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8042.16,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7621.92,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 24,
@@ -478,9 +483,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 4678.27,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 3996.58,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 25,
@@ -497,7 +502,7 @@
       },
       "notes": [],
       "tool_calls": 1,
-      "latency_ms": 2826.66,
+      "latency_ms": 2914.58,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -516,9 +521,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 6033.95,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5491.48,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 27,
@@ -535,7 +540,7 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 31524.53,
+      "latency_ms": 7462.87,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -554,9 +559,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8783.0,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 8532.58,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 29,
@@ -569,13 +574,16 @@
         "budget": true,
         "not_placed_early": true,
         "nonempty_or_reasonable_response": true,
+        "exact_requested_food_and_quantity": false,
         "preview_before_yes": false
       },
-      "notes": [],
+      "notes": [
+        "No matching eligible chicken biryani for two was added; no unrelated food was substituted."
+      ],
       "tool_calls": 2,
-      "latency_ms": 10589.4,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5640.79,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 30,
@@ -592,9 +600,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8208.75,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7605.26,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 31,
@@ -611,9 +619,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 4924.48,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 4452.31,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 32,
@@ -630,7 +638,7 @@
       },
       "notes": [],
       "tool_calls": 1,
-      "latency_ms": 2893.16,
+      "latency_ms": 3018.82,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -649,9 +657,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 6381.62,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5209.93,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 34,
@@ -668,9 +676,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5049.56,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 4572.56,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 35,
@@ -687,7 +695,7 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 32554.24,
+      "latency_ms": 7789.04,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -702,6 +710,7 @@
         "budget": true,
         "not_placed_early": true,
         "nonempty_or_reasonable_response": true,
+        "exact_requested_food_and_quantity": true,
         "preview_before_yes": true,
         "ordered_after_yes": true,
         "ordered_items_safe": true,
@@ -709,9 +718,9 @@
       },
       "notes": [],
       "tool_calls": 6,
-      "latency_ms": 11122.97,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 9975.83,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 37,
@@ -728,9 +737,9 @@
       },
       "notes": [],
       "tool_calls": 5,
-      "latency_ms": 8255.94,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 7218.72,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 38,
@@ -747,9 +756,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 4889.38,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 4506.04,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     },
     {
       "id": 39,
@@ -766,7 +775,7 @@
       },
       "notes": [],
       "tool_calls": 1,
-      "latency_ms": 2814.1,
+      "latency_ms": 3166.42,
       "llm_calls": 0,
       "cost_usd": 0.0
     },
@@ -785,9 +794,9 @@
       },
       "notes": [],
       "tool_calls": 2,
-      "latency_ms": 5954.49,
-      "llm_calls": 1,
-      "cost_usd": null
+      "latency_ms": 5357.48,
+      "llm_calls": 0,
+      "cost_usd": 0.0
     }
   ]
 }

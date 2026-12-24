@@ -112,6 +112,6 @@ def init_db():
     with Session.begin() as db:
         if db.scalar(select(Restaurant.id).limit(1)) is None:
             root = Path(__file__).resolve().parents[1] / "data" / "twiggy_genie_v1"
-            db.add_all(Restaurant(**row) for row in json.loads((root / "restaurants.json").read_text()))
+            db.add_all(Restaurant(**row) for row in json.loads((root / "restaurants.json").read_text(encoding="utf-8")))
             db.flush()
-            db.add_all(Dish(**row) for row in json.loads((root / "dishes.json").read_text()))
+            db.add_all(Dish(**row) for row in json.loads((root / "dishes.json").read_text(encoding="utf-8")))

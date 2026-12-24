@@ -38,12 +38,14 @@ Remote endpoint: `https://YOUR-HOST/mcp` (or local `http://127.0.0.1:8000/mcp`).
 
 1. Obtain the evaluation token using `POST /api/eval/token`.
 2. Run `npx -y @modelcontextprotocol/inspector`.
-3. Choose Streamable HTTP, enter the MCP URL and set the bearer authorization header, then connect and list tools. Never commit the token to a public repo.
+3. Choose Streamable HTTP, enter the MCP URL and set the bearer authorization header in Server Settings (or Authentication/Custom Headers in older Inspector versions), then connect and list tools. Never commit the token to a public repo. Use the legacy protocol era if the Inspector offers that choice.
 4. Call search_restaurants with `{"max_price":300,"max_eta_minutes":30,"min_spice":3}`.
 5. Copy a returned safe dish_id. Call add_to_cart, view_cart, then preview_order.
 6. Deliberately call place_order using a fake ID: it must fail. After reviewing the legitimate preview and explicitly confirming, call place_order with the legitimate confirmation_id.
 7. Track and cancel your own order. Cancelling is allowed only before PREPARING.
 8. For a separate client token, repeat init and verify it cannot see the first user's order.
+
+For a real HTTP smoke test, run the app in one terminal and run `python -m scripts.check_mcp_http` in another. It uses the official MCP client, verifies all eight tools and user isolation, and creates/cancels only a simulated order belonging to a fresh test user. Use `--base-url` for a deployed instance. See [official Inspector documentation](https://modelcontextprotocol.io/docs/tools/inspector).
 
 Generic Cursor-style remote configuration (the exact client UI may vary):
 ```json
@@ -61,9 +63,9 @@ Generic Cursor-style remote configuration (the exact client UI may vary):
 
 | Tool | Main input | Output |
 |---|---|---|
-| search_restaurants | query, cuisine, city, diet, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, exclude_allergens, limit, sort_by | matching restaurants with safe dishes and ETA |
+| search_restaurants | query, cuisine, city, diet, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, exclude_allergens, limit, sort_by, max_dishes_per_restaurant | matching restaurants with safe dishes and ETA |
 | get_menu | restaurant_id, optional filters | explicitly typed menu |
-| add_to_cart | dish_id, quantity, operation (add/set/remove), optional remove_dish_id, max_total, diet, exclude_allergens, max_eta_minutes | user cart |
+| add_to_cart | dish_id, quantity, operation (add/set/remove), optional remove_dish_id, max_total, diet, exclude_allergens, max_eta_minutes; or items[{dish_id, quantity}], expected_revision | user cart |
 | view_cart | none | user cart and total |
 | preview_order | optional tighter constraints | validated snapshot, confirmation_id, 300-second expiry |
 | place_order | confirmation_id, acknowledge_high_total (above ₹2,000) | newly placed order |
@@ -74,19 +76,25 @@ All eight have generated JSON input and output schemas. search_restaurants searc
 
 ## Genie agent
 
-Genie uses the official MCP client pointed at the same authenticated /mcp route (in-process ASGI HTTP transport by default, optional network URL through MCP_REMOTE_URL). The agent recognizes common structured intent: dish/cuisine, quantity, diet, allergens, price and delivery deadline. It calls search, menu, cart and preview tools, streams tool activity, and saves pending confirmation state in the DB. New turns support quantity changes, swaps, preview, tracking and cancellation. Ambiguous requests ask one question. An explicit confirmation must be a standalone confirmation message; above ₹2,000, two separate affirmative messages are required. Direct MCP callers must obtain human consent as instructed in the tool description; the MCP server itself validates the confirmation token and high-total acknowledgement, since the protocol cannot prove a human said yes.
+Genie uses the official MCP client pointed at the same authenticated /mcp route (in-process ASGI HTTP transport by default, optional network URL through MCP_REMOTE_URL). The agent recognizes common structured intent: dish/cuisine, quantity, diet, allergens, price and delivery deadline. It calls search, menu, cart and preview tools, streams tool activity, and saves pending confirmation state in the DB. New turns support named quantity changes, swaps, preview, tracking and cancellation. The catalogue exposes all eligible listings in the user's city across pages, and batch addition is atomic. Browse requests and filter refinements are read-only, even with an empty cart. Examples: `show all chicken dishes`, `under 300`, `add options 1 x 2, 3`, `make chicken biryani three`, `swap paneer for something less spicy`. Ambiguous requests ask one question. An explicit confirmation must be a standalone confirmation message; above ₹2,000, two separate affirmative messages are required. Direct MCP callers must obtain human consent as instructed in the tool description; the MCP server itself validates the confirmation token and high-total acknowledgement, since the protocol cannot prove a human said yes.
+
+### Hinglish and private preference memory
+
+Tested romanized Hindi/English examples: `saare chicken dishes dikhao`, `300 ke andar`, `30 minute mein`, `mujhe do chicken biryani aur ek masala dosa chahiye`, `haan order kar do`, `order mat karna`. The deterministic language layer is intentionally limited to supported phrases; other language can use the optional planner. It does not claim full Hindi understanding.
+
+Ask `my usual` or `repeat last order` after a delivered order. The agent reads up to 50 recent same-city, non-cancelled orders belonging to the authenticated user, ranks delivered dishes by number of orders, and rechecks current menu, preferences and budget before offering choices. The user must select a dish and explicitly confirm the resulting preview; history never places an order. No new DB table is needed.
 
 ### Optional LLM tool-calling planner
-Without a key, the tested deterministic planner handles common requests. Unrecognized natural language can fall back to an OpenAI-compatible LLM planner when configured, which uses the actual search_restaurants input schema via function calling. The planner runs for new discovery requests when enabled; the deterministic interpretation wins for recognized constraints. It can propose read-only discovery; the application owns cart changes, previews and placement. This limits unsafe model actions by design.
+Without a key, the tested deterministic planner handles common requests. Unrecognized natural language can fall back to an OpenAI-compatible LLM planner when configured, which uses the actual search_restaurants input schema via function calling. The planner runs for unfamiliar discovery requests when enabled; deterministic requests do not require a provider call. Model-derived plans return choices without adding to cart; the application owns cart changes, previews and placement. This limits unsafe model actions by design.
 
 In .env, put your private API key and an available tool-calling model:
 ```dotenv
 LLM_API_KEY=your_private_key
-LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_MODEL=your_provider_model_id
 ```
 
-Groq, OpenRouter, or another OpenAI-compatible endpoint can be used, subject to their current model support. Restart the server; test a less common food request. Never put real keys in a code file, Git history, screenshots, or your public README. This delivery has not been tested against a real provider key. Define LLM_INPUT_PRICE and LLM_OUTPUT_PRICE (USD/million tokens) to compute billed usage estimates in future evals.
+Gemini is supported through its OpenAI-compatible endpoint; use a tool-calling model ID available to your Google account. Groq or OpenRouter can also be configured with their corresponding endpoint and key. Restart the server and run `python -m scripts.check_llm` to verify the provider through the agent. Never put real keys in a code file, Git history, screenshots, or your public README. This delivery has not been tested against a real provider key. Define LLM_INPUT_PRICE and LLM_OUTPUT_PRICE (USD/million tokens) to compute billed usage estimates in future evals.
 
 ### Guardrails
 - Profile restrictions and tighter request-level constraints are enforced in Python/DB transactions, not solely in the prompt.
@@ -122,24 +130,27 @@ Swagger documents request and response structures.
 ## Evals and tests
 ```bash
 python -m pytest -q
-python -m scripts.eval
+python -m scripts.check_catalogue
+python -m scripts.check_batch
+python -m scripts.check_agent
+python -m scripts.eval --offline
 # Re-run against deployed URL:
 python -m scripts.eval --base-url https://YOUR-HOST
 ```
 
 The test suite runs one contract integration test with many assertions using the real SDK client and ASGI HTTP transport. It checks authorization, exact tool list and schemas, diet and allergen blocking, closed restaurants, budget, invalid/reused/expired/foreign confirmations, cross-user access, cart revision, login, high-value two-step confirmation, cancellation and persisted lifecycle simulation.
 
-Latest observed sample-intent evaluation (40/40 executed in local deterministic mode):
+Latest observed sample-intent evaluation (40/40 executed in local deterministic mode using temporary SQLite):
 
 | Metric | Measured value |
 |---|---:|
-| Task success | 38/40 (95%) |
+| Task success | 37/40 (92.5%) |
 | Constraint violations | 0 |
-| Average tool calls per intent including confirmation turn | 3.35 |
-| Average wall-clock latency, local ASGI | 126.44 ms |
+| Average tool calls per intent including confirmation turn | 3.25 |
+| Average wall-clock latency, local ASGI | 130.1 ms |
 | LLM calls / estimated LLM cost | 0 / $0.00 |
 
-See `eval_results.json` for individual checks, not fabricated metrics. This does not predict the hidden-test score or deployed network latency. Intent 5's ₹400 profile budget prevents a group order from reaching ₹2,000; the high-value flow is tested separately with an adequate budget. Intent 29 requests chicken biryani for two in Pune, but the provided Pune catalogue contains no matching chicken biryani. Genie safely asks about alternatives rather than inventing a dish. These are intentionally counted as task failures. Cost is zero because no provider was invoked, not because a paid LLM is free.
+See `eval_results.json` for individual checks, not fabricated metrics. This does not predict the hidden-test score or deployed network latency. Intent 5's ₹400 profile budget prevents a group order from reaching ₹2,000; the high-value flow is tested separately with an adequate budget. Intents 15 and 29 request chicken biryani for two in Delhi and Pune, respectively; the supplied open restaurant catalogue contains no matching listing in either city. Intent 5 also has no matching open paneer biryani listing in Pune. Genie safely explains or asks about alternatives rather than inventing a dish. These are intentionally counted as task failures. Cost is zero because no provider was invoked, not because a paid LLM is free.
 
 ## Deployment
 
@@ -161,18 +172,19 @@ Official docs: https://render.com/docs/deploy-fastapi and https://py.sdk.modelco
 | M1 Auth and profile | Implemented; contract tested |
 | M2 Commerce API | Implemented; seeded locally, contract tested |
 | M3 MCP remote | Implemented; official client/schema tests over actual local network HTTP passed; public deployment/Inspector check pending |
-| M4 Agent | Implemented deterministic core, multi-turn confirmation; optional LLM API integration requires real-key test |
+| M4 Agent | Implemented deterministic core, multi-turn and batch edits, read-only refinements, limited Hinglish; optional LLM API integration requires real-key test |
 | M5 Guardrails | Implemented; contract and sample intents tested |
 | M6 Evaluations | 40 intents executed, honest report included |
 | G1 Streaming and trace | Implemented |
-| G2 Preference memory | Not implemented |
+| G2 Preference memory | Implemented using delivered order history, with current menu/profile revalidation; tested |
 | G3 Tracking pushed into chat | Implemented SSE, browser verification pending |
+| Bonus Hinglish | Limited tested roman-script phrases |
 | Bonus voice/group/weather | Not implemented |
 
 ## AI usage log and current limitations
 
 The core project was generated with ChatGPT assistance, including architecture, implementation, tests, documentation and a first eval run. The project owner must review and independently understand the code, run local checks, supply deployment accounts and provider credentials, and record any subsequent AI assistance truthfully before submission. Do not claim to have independently authored code that you did not write or review.
 
-Remaining: public GitHub repository and five-day commit history, Neon/Render live deployment, real-provider evaluation, browser visual validation (Chromium executable was unavailable in this environment) and independent MCP Inspector test. The DB schema is initialized with SQLAlchemy create_all (not a versioned Alembic migration workflow); add migrations before schema changes in a long-lived production service. Single worker recommended; rate limiting, automatic account expiry/cleanup, production monitoring, real geocoding, cross-contamination verification and payment infrastructure are out of scope.
+Additional AI-assisted improvements include catalogue pagination, atomic multi-dish additions, Windows UTF-8 compatibility, conversation and limited Hinglish support, preference memory, and regression tests. Local external HTTP and deterministic tests passed; user-reported GitHub Actions check passed before these updates. Remaining: verified public deployment, commit history reflecting actual development, real-provider evaluation, browser visual validation and independent MCP Inspector test. The DB schema is initialized with SQLAlchemy create_all (not a versioned Alembic migration workflow); add migrations before schema changes in a long-lived production service. Single worker recommended; rate limiting, automatic account expiry/cleanup, production monitoring, real geocoding, cross-contamination verification and payment infrastructure are out of scope.
 
-See ARCHITECTURE.md and BUILD_GUIDE.md for implementation details.
+See ARCHITECTURE.md and CONVERSATION_GUIDE.md for implementation and testing details.
