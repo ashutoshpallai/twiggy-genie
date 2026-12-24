@@ -9,12 +9,13 @@ from contextlib import contextmanager
 
 from sqlalchemy import select
 from app.auth import AppError
-from app.db import Session, User, Restaurant, Dish, CartItem, Confirmation, Order, local_write_lock
+from app.db import Session, User, Restaurant, Dish, CartItem, Confirmation, Order, DeliverySnapshot, local_write_lock
 from app.schemas import (DishOut, RestaurantOut, SearchOut, MenuOut, CartLine, CartOut, PreviewOut, OrderOut,
                          normalize_allergens)
 
 # SQLite is the single-worker local development database. PostgreSQL uses row locks.
 CONFIRM_TTL = 300
+STAGE_SECONDS = 15
 STATUSES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
 
 @contextmanager
@@ -223,14 +224,14 @@ def preview(uid,max_total=None,diet=None,exclude_allergens=None,max_eta_minutes=
         return PreviewOut(**cart.model_dump(),confirmation_id=key,expires_in_seconds=CONFIRM_TTL,
             requires_extra_confirmation=cart.total>2000,address=u.address,city=u.city)
 
-def status(o):
+def status(o, now=None):
     if o.cancelled_at is not None: return "CANCELLED"
     # Simulation runs from persisted timestamps, including after process restarts.
-    age=max(0,time.time()-o.placed_at)
-    return STATUSES[min(4,int(age//15))]
+    age=max(0,(time.time() if now is None else now)-o.placed_at)
+    return STATUSES[min(4,int(age//STAGE_SECONDS))]
 
-def order_out(o):
-    s=status(o)
+def order_out(o, now=None):
+    s=status(o, now)
     return OrderOut(order_id=o.id,status=s,items=o.items,total=o.total,eta_minutes=o.eta_minutes,
                     address=o.address,city=o.city,placed_at=o.placed_at,
                     timeline=["PLACED","CANCELLED"] if s=="CANCELLED" else STATUSES[:STATUSES.index(s)+1])
@@ -251,6 +252,15 @@ def place(uid,confirmation_id,acknowledge_high_total=False):
                 items=[i.model_dump() for i in cart.items],total=cart.total,address=u.address,
                 city=u.city,eta_minutes=cart.eta_minutes,placed_at=time.time())
         db.add(o)
+        db.flush()
+        # Capture the exact delivery destination at checkout, not the mutable profile.
+        pickups = []
+        for restaurant_id in dict.fromkeys(i.restaurant_id for i in cart.items):
+            restaurant = db.get(Restaurant, restaurant_id)
+            pickups.append({"restaurant_id": restaurant.id, "name": restaurant.name,
+                            "lat": restaurant.lat, "lng": restaurant.lng,
+                            "travel_minutes": max(3, math.ceil(distance_km(u.lat,u.lng,restaurant.lat,restaurant.lng)*1.25*2))})
+        db.add(DeliverySnapshot(order_id=o.id, destination={"lat":u.lat,"lng":u.lng}, pickups=pickups))
         for row in db.scalars(select(CartItem).where(CartItem.user_id==uid)): db.delete(row)
         u.cart_revision+=1
         db.flush()

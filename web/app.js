@@ -29,7 +29,8 @@ $("account-form").addEventListener("submit",async ev=>{ev.preventDefault();$("ac
  try{if(mode==="edit"){await api("/api/profile","PUT",formProfile());resetCatalogueSelection()}
  else{let body=mode==="login"?{}:formProfile();if(mode!=="demo"){body.email=$("email").value;body.password=$("password").value}
  let res=await api(mode==="demo"?"/api/eval/token":"/api/auth/"+mode,"POST",body);token=res.token;sessionStorage.setItem("twiggy-token",token)}
- await loadProfile();await loadCart();$("account").close();}
+ await loadProfile();await loadCart();$("account").close();
+ if(mode!=="edit")restoreTracking();}
  catch(e){$("form-error").textContent=e.message}finally{$("account-submit").disabled=false}
 });
 async function loadProfile(){profile=await api("/api/profile");$("city-label").textContent=profile.city;$("logout").hidden=false;$("budget-display").textContent=rupee(profile.budget);
@@ -164,9 +165,151 @@ async function send(text,options={}){
  }
 }
 const orderStages=["PLACED","ACCEPTED","PREPARING","OUT_FOR_DELIVERY","DELIVERED"];
-function showOrder(order){activeOrder=order;$("track-panel").hidden=false;$("order-status").textContent=order.status.replaceAll("_"," ");$("steps").replaceChildren();let stages=order.status==="CANCELLED"?["PLACED","CANCELLED"]:orderStages;
- for(const s of stages)$("steps").append(el("div","step "+(order.timeline.includes(s)?"complete":""),s.replaceAll("_"," ")));$("cancel").disabled=!["PLACED","ACCEPTED"].includes(order.status)}
-function startTracking(order){showOrder(order);if(tracker)tracker.abort();if(["DELIVERED","CANCELLED"].includes(order.status))return;tracker=new AbortController();const signal=tracker.signal;fetch("/api/orders/"+order.order_id+"/events",{headers:{Authorization:"Bearer "+token},signal}).then(resp=>readSse(resp,update=>{const changed=activeOrder?.status!==update.status;showOrder(update);if(changed)bubble("assistant","Order update: "+update.status.replaceAll("_"," ").toLowerCase()+".")})).catch(()=>{})}
+const chatOrderCards=new Map();
+const deliveryLabels={PLACED:"Order placed",ACCEPTED:"Restaurant accepted",PREPARING:"Preparing your food",OUT_FOR_DELIVERY:"On the way",DELIVERED:"Delivered",CANCELLED:"Order cancelled"};
+const terminal=s=>["DELIVERED","CANCELLED"].includes(s);
+function demoClock(seconds){
+ return seconds==null?"—":String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+}
+function orderCard(order){
+ let card=chatOrderCards.get(order.order_id);
+ if(card?.row.isConnected)return card;
+ const feed=$("feed"),nearBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<180;
+ const row=el("div","message assistant order-tracker-message");row.append(el("div","avatar","✳"));
+ const box=el("section","chat-order-card");box.setAttribute("aria-label","Live order tracking");box.setAttribute("aria-live","off");box.dataset.orderId=order.order_id;
+ const top=el("div","chat-order-top"),heading=el("div","chat-order-heading");
+ heading.append(el("span","chat-order-id","ORDER #"+order.order_id.slice(0,8).toUpperCase()),el("h3","","Delivery progress"));
+ const live=el("span","chat-order-live","Connecting");top.append(heading,live);
+ const status=el("div","chat-order-status");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+ const metrics=el("div","chat-order-metrics"), etaBox=el("div","chat-order-metric"),clockBox=el("div","chat-order-metric");
+ const eta=el("strong","","—"),clock=el("strong","","—");
+ etaBox.append(el("small","","Estimated remaining"),eta);clockBox.append(el("small","","Demo countdown"),clock);metrics.append(etaBox,clockBox);
+ const timeline=el("ol","chat-order-steps");timeline.setAttribute("aria-label","Order stages");
+ const progress=el("div","chat-order-progress");progress.setAttribute("aria-hidden","true");
+ const bar=el("div","chat-order-progress-bar");progress.append(bar);
+ const connection=el("p","chat-order-connection","Connecting to live updates…");
+ const view=el("button","soft-btn chat-order-view","View delivery details");view.type="button";
+ view.onclick=async()=>{
+  try{
+   if(activeOrder?.order_id!==order.order_id){
+    if(busy)return;
+    view.disabled=true;
+    const updated=await api("/api/orders/"+encodeURIComponent(order.order_id)+"/delivery");
+    startTracking(updated);
+   }else if(!$("retry-tracking").hidden){
+    startTracking(activeOrder);
+   }
+   $("track-panel").scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(error){connection.textContent=error.message;}
+  finally{view.disabled=false;}
+ };
+ box.append(top,status,metrics,progress,timeline,connection,view);
+ row.append(box);$("welcome").hidden=true;feed.append(row);
+ card={row,box,live,status,eta,clock,timeline,bar,connection,view,lastStatus:null,lastOrder:null};
+ chatOrderCards.set(order.order_id,card);
+ if(nearBottom)scroll();
+ return card;
+}
+function pauseChatOrder(order){
+ const card=chatOrderCards.get(order?.order_id);
+ if(!card||terminal(order.status))return;
+ card.live.textContent="Paused";card.live.className="chat-order-live paused";
+ card.connection.textContent="Tracking another order. Select Resume tracking to switch back.";
+ card.view.textContent="Resume tracking";
+}
+function renderChatOrder(order){
+ const card=orderCard(order),changed=card.lastStatus!==order.status;
+ const old=card.lastOrder;
+ if(changed){
+  card.status.textContent=deliveryLabels[order.status]||order.status.replaceAll("_"," ");
+  card.status.dataset.status=order.status;
+  const stages=order.status==="CANCELLED"?["PLACED","CANCELLED"]:orderStages;
+  card.timeline.replaceChildren();
+  for(const stage of stages){
+   const complete=order.timeline.includes(stage);
+   const item=el("li","chat-order-stage"+(complete?" complete":"")+(order.status===stage?" current":""));
+   item.append(el("span","chat-stage-dot",complete?"✓":""),el("span","",deliveryLabels[stage]));
+   if(order.status===stage)item.setAttribute("aria-current","step");
+   card.timeline.append(item);
+  }
+  card.bar.style.width=(order.status==="CANCELLED"?100:Math.max(0,orderStages.indexOf(order.status))/4*100)+"%";
+  card.bar.classList.toggle("cancelled",order.status==="CANCELLED");
+  card.lastStatus=order.status;
+ }
+ const d=order.delivery || (!changed&&old?.delivery);
+ card.eta.textContent=order.status==="CANCELLED"?"—":order.status==="DELIVERED"?"0 min":d?.estimated_minutes_remaining!=null?d.estimated_minutes_remaining+" min":order.eta_minutes+" min";
+ card.clock.textContent=order.status==="DELIVERED"?"00:00":order.status==="CANCELLED"?"—":demoClock(d?.demo_remaining_seconds);
+ card.view.textContent="View delivery details";
+ if(terminal(order.status)){
+  card.live.className="chat-order-live terminal"+(order.status==="CANCELLED"?" cancelled":"");
+  card.live.textContent=order.status==="DELIVERED"?"Delivered":"Cancelled";
+  card.connection.textContent=order.status==="DELIVERED"?"Your demo delivery is complete.":"Tracking ended.";
+ }else if(card.live.classList.contains("paused")||card.live.classList.contains("terminal")){
+  card.live.className="chat-order-live";card.live.textContent="Connecting";
+  card.connection.textContent="Connecting to live updates…";
+ }
+ card.lastOrder=order;
+}
+function setChatTrackingConnection(order,message,state){
+ const card=chatOrderCards.get(order?.order_id);
+ if(!card||!card.row.isConnected||terminal(order.status))return;
+ card.connection.textContent=message;
+ card.live.className="chat-order-live"+(state==="live"?" connected":state==="paused"?" paused":"");
+ card.live.textContent=state==="live"?"Live":state==="paused"?"Disconnected":"Connecting";
+ card.view.textContent=state==="paused"?"Reconnect tracking":"View delivery details";
+}
+
+function showOrder(order){
+ const newOrder=activeOrder?.order_id!==order.order_id;
+ if(newOrder&&activeOrder)pauseChatOrder(activeOrder);
+ activeOrder=order;$("track-panel").hidden=false;$("order-status").textContent=order.status.replaceAll("_"," ");
+ if(newOrder){DeliveryMap.clear();$("delivery-timing").hidden=true;}
+ $("steps").replaceChildren();let stages=order.status==="CANCELLED"?["PLACED","CANCELLED"]:orderStages;
+ for(const s of stages)$("steps").append(el("div","step "+(order.timeline.includes(s)?"complete":""),s.replaceAll("_"," ")));
+ $("cancel").disabled=! ["PLACED","ACCEPTED"].includes(order.status);
+ const d=order.delivery;
+ if(d){
+  $("delivery-timing").hidden=order.status==="CANCELLED";
+  $("delivery-eta").textContent=d.estimated_minutes_remaining===null?"—":d.estimated_minutes_remaining+" min";
+  const secs=d.demo_remaining_seconds;
+  $("delivery-clock").textContent=demoClock(secs);
+ }
+ DeliveryMap.update(order);
+ renderChatOrder(order);
+}
+const finished=order=>["DELIVERED","CANCELLED"].includes(order.status);
+function startTracking(order){
+ if(tracker)tracker.abort();
+ showOrder(order);$("retry-tracking").hidden=true;
+ tracker=new AbortController();const signal=tracker.signal;
+ function setState(message,state="connecting"){if(!signal.aborted){$("delivery-stream-state").textContent=message;setChatTrackingConnection(activeOrder,message,state);}}
+ async function connect(){
+  for(let attempt=0;attempt<4&&!signal.aborted;attempt++){
+   try{
+    if(finished(activeOrder)){
+     if(!activeOrder.delivery){const res=await api("/api/orders/"+encodeURIComponent(order.order_id)+"/delivery");if(signal.aborted)return;showOrder(res)}
+     setState(activeOrder.status==="DELIVERED"?"Demo order delivered.":"Order cancelled.");return;
+    }
+    setState(attempt?"Reconnecting to delivery updates…":"Connecting to live delivery updates…");
+    const resp=await fetch("/api/orders/"+encodeURIComponent(order.order_id)+"/events",{headers:{Authorization:"Bearer "+token},signal});
+    await readSse(resp,update=>{
+     if(signal.aborted)return;
+     showOrder(update);
+     setState(finished(update)?(update.status==="DELIVERED"?"Demo order delivered.":"Order cancelled."):"Live demo updates · every second","live");
+    });
+    if(signal.aborted||finished(activeOrder))return;
+   }catch(e){if(signal.aborted)return;}
+   if(attempt<3)await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+  if(!signal.aborted){setState("Tracking interrupted. Reconnect to continue.","paused");$("retry-tracking").hidden=false;}
+ }
+ connect();
+}
+async function restoreTracking(){
+ try{const order=await api("/api/orders/latest/delivery");if(!activeOrder&&!finished(order))startTracking(order)}
+ catch{} // A fresh user has no past orders.
+}
+$("retry-tracking").onclick=()=>{if(activeOrder)startTracking(activeOrder)};
 $("composer").addEventListener("submit",e=>{e.preventDefault();let text=$("message").value;$("message").value="";send(text)});
 $("preview").addEventListener("click",()=>send("preview"));$("cancel").addEventListener("click",()=>send("cancel order"));
 document.querySelectorAll("[data-prompt]").forEach(b=>b.addEventListener("click",()=>send(b.dataset.prompt)));
@@ -174,5 +317,5 @@ document.querySelectorAll("[data-quick]").forEach(b=>b.addEventListener("click",
 document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click",()=>switchMode(b.dataset.mode)));
 $("open-profile").onclick=()=>openAccount(!!token);$("edit-profile").onclick=()=>openAccount(!!token);$("close-dialog").onclick=()=> $("account").close();
 $("logout").onclick=async()=>{if(tracker)tracker.abort();try{await api("/api/auth/logout","POST")}catch{}sessionStorage.removeItem("twiggy-token");location.reload()};
-$("new-chat").onclick=async()=>{if(busy)return;try{if(token)await api("/api/chat/reset","POST");resetCatalogueSelection();document.querySelectorAll("#feed .message").forEach(e=>e.remove());$("welcome").hidden=false;$("quick-actions").hidden=true;}catch(e){bubble("assistant",e.message)}};
-(async()=>{if(token){try{await loadProfile();await loadCart();return}catch{sessionStorage.removeItem("twiggy-token");token=null}}openAccount()})();
+$("new-chat").onclick=async()=>{if(busy)return;try{if(token)await api("/api/chat/reset","POST");resetCatalogueSelection();document.querySelectorAll("#feed .message").forEach(e=>e.remove());chatOrderCards.clear();$("welcome").hidden=false;$("quick-actions").hidden=true;if(activeOrder&&!finished(activeOrder)){renderChatOrder(activeOrder);setChatTrackingConnection(activeOrder,$("delivery-stream-state").textContent,$("retry-tracking").hidden?"live":"paused");}}catch(e){bubble("assistant",e.message)}};
+(async()=>{if(token){try{await loadProfile();await loadCart();restoreTracking();return}catch{sessionStorage.removeItem("twiggy-token");token=null}}openAccount()})();

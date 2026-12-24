@@ -3,7 +3,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, Depends, Header, Request, Query
+from fastapi import FastAPI, Depends, Header, Request, Query, Response
 from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -12,6 +12,7 @@ from app.auth import AppError, authenticate, create_user, login, read_profile, u
 from app.schemas import Profile, Signup, Login, Diet, BatchCartItem
 from app.db import init_db, Session, Token
 from app import commerce as c
+from app.delivery import delivery_update
 from app.mcp_server import identity,mcp,mcp_app
 
 @asynccontextmanager
@@ -123,19 +124,27 @@ def track(order_id: str,uid: str=Depends(user_id)): return c.track(uid,order_id)
 @app.post("/api/orders/{order_id}/cancel")
 def cancel(order_id: str,uid: str=Depends(user_id)): return c.cancel(uid,order_id)
 
+@app.get("/api/orders/latest/delivery")
+def latest_delivery(response: Response, uid: str=Depends(user_id)):
+    response.headers["Cache-Control"]="private, no-store"
+    return delivery_update(uid)
+
+@app.get("/api/orders/{order_id}/delivery")
+def delivery_status(order_id: str, response: Response, uid: str=Depends(user_id)):
+    response.headers["Cache-Control"]="private, no-store"
+    return delivery_update(uid,order_id)
+
 @app.get("/api/orders/{order_id}/events")
-async def order_events(order_id: str, uid: str=Depends(user_id)):
-    c.track(uid,order_id)  # Check ownership before opening stream.
+async def order_events(order_id: str, request: Request, uid: str=Depends(user_id)):
+    delivery_update(uid,order_id)  # Check ownership before opening stream.
     async def updates():
-        last=None
         for _ in range(100):
-            current=c.track(uid,order_id).model_dump()
-            if current["status"]!=last:
-                yield "data: "+json.dumps(current)+"\n\n"
-                last=current["status"]
-            if last in ("DELIVERED","CANCELLED"): break
-            await asyncio.sleep(2)
-    return StreamingResponse(updates(),media_type="text/event-stream",headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
+            if await request.is_disconnected(): break
+            current=await asyncio.to_thread(delivery_update,uid,order_id)
+            yield "data: "+json.dumps(current)+"\n\n"
+            if current["status"] in ("DELIVERED","CANCELLED"): break
+            await asyncio.sleep(1)
+    return StreamingResponse(updates(),media_type="text/event-stream",headers={"Cache-Control":"no-cache, no-store","X-Accel-Buffering":"no"})
 
 class Message(BaseModel):
     text: str=Field(min_length=1,max_length=2000)

@@ -102,6 +102,13 @@ class Order(Base):
     placed_at: Mapped[float] = mapped_column(Float)
     cancelled_at: Mapped[float | None] = mapped_column(Float, nullable=True)
 
+class DeliverySnapshot(Base):
+    """Immutable delivery coordinates captured at checkout, separate from old order schema."""
+    __tablename__ = "delivery_snapshots"
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    destination: Mapped[dict] = mapped_column(JSON)
+    pickups: Mapped[list] = mapped_column(JSON)
+
 class ChatState(Base):
     __tablename__ = "chat_state"
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)

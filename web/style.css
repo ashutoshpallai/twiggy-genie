@@ -23,3 +23,59 @@
 .batch-warning:empty{display:none}
 .batch-add{margin-top:3px}
 @media(max-width:700px){.catalogue-item{grid-template-columns:minmax(0,1fr) auto}.batch-item-controls{grid-column:1/-1;display:flex;justify-content:flex-end;align-items:center}.catalogue-bubble{width:100%}.batch-panel{padding:9px}}
+
+/* Live delivery simulation */
+.delivery-timing{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0 12px}
+.delivery-timing>div{background:#eff4ed;border-radius:12px;padding:11px 10px;min-width:0}
+.delivery-timing small{display:block;font-size:10px;line-height:1.3;color:var(--muted)}
+.delivery-timing strong{display:block;font-size:22px;line-height:1.2;color:var(--dark);font-variant-numeric:tabular-nums;margin-top:5px}
+.delivery-map-heading{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:16px 0 8px;font-size:13px}
+.map-live-label{font-size:10px;color:var(--green);background:#e9f1e5;border-radius:20px;padding:4px 7px;white-space:nowrap}
+.delivery-map{position:relative;height:245px;isolation:isolate;overflow:hidden;border:1px solid #dce4d8;border-radius:12px;background-color:#edf1e9;background-image:linear-gradient(#dce4d8 1px,transparent 1px),linear-gradient(90deg,#dce4d8 1px,transparent 1px);background-size:28px 28px}
+.map-tiles{position:absolute;inset:0;overflow:hidden}.map-tiles img{position:absolute;max-width:none;width:256px;height:256px}
+#route-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.map-attribution{position:absolute;right:0;bottom:0;z-index:2;background:#ffffffed;padding:2px 5px;font-size:9px}
+.map-attribution a{color:#3c4f3d}
+.delivery-legend{display:flex;gap:10px;flex-wrap:wrap;margin:9px 0;font-size:10px;color:#596459}
+.delivery-legend span{display:flex;align-items:center;gap:4px}.delivery-legend i{width:9px;height:9px;border-radius:50%}
+.legend-pickup{background:#59665a}.legend-rider{background:#c45320}.legend-home{background:#21583a}
+.delivery-riders{display:grid;gap:5px;margin-top:8px}
+.delivery-rider{border-top:1px solid var(--line);padding-top:7px;display:flex;flex-direction:column;gap:3px;font-size:11px}
+.delivery-rider small{color:var(--muted)}
+.track-panel .street-map-btn{font-size:11px;padding:7px;margin:9px 0 0}
+.delivery-note{font-size:10px;line-height:1.5;color:var(--muted);margin-top:8px}
+
+/* One SSE-driven tracking card per order inside the Genie conversation. */
+.order-tracker-message{align-items:flex-start}
+.chat-order-card{width:min(calc(100% - 38px),460px);padding:17px;border:1px solid #dce5d8;border-radius:4px 18px 18px 18px;background:#fff;box-shadow:0 6px 20px #25452b0d;min-width:0}
+.chat-order-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:12px}
+.chat-order-id{font-size:10px;font-weight:700;letter-spacing:.06em;color:#778274}
+.chat-order-heading h3{margin-top:4px;color:var(--ink);font:800 15px Manrope,Arial,sans-serif}
+.chat-order-live{border-radius:14px;padding:5px 8px;background:#f0f0e9;color:#777b70;font-size:10px;font-weight:700;white-space:nowrap}
+.chat-order-live.connected{background:#e8f3e5;color:#386b40}
+.chat-order-live.connected:before{content:"";display:inline-block;width:6px;height:6px;background:#50874e;border-radius:50%;margin-right:5px}
+.chat-order-live.terminal{background:#e9f2e7;color:#386b40}
+.chat-order-live.paused,.chat-order-live.cancelled{background:#fff0e8;color:#9a4d2e}
+.chat-order-status{font-size:20px;font-weight:800;line-height:1.3;color:var(--dark);margin:2px 0 12px}
+.chat-order-status[data-status="CANCELLED"]{color:#9a4d2e}
+.chat-order-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.chat-order-metric{border-radius:10px;background:#f2f5ee;padding:10px 11px;min-width:0}
+.chat-order-metric small{font-size:10px;display:block;color:#637163;line-height:1.3}
+.chat-order-metric strong{display:block;font-size:20px;font-variant-numeric:tabular-nums;color:var(--dark);margin-top:5px}
+.chat-order-progress{height:5px;background:#e7ece4;border-radius:5px;overflow:hidden;margin-bottom:13px}
+.chat-order-progress-bar{height:100%;width:0;background:#648b60;transition:width .25s ease;border-radius:5px}
+.chat-order-progress-bar.cancelled{background:#b57559}
+.chat-order-steps{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.chat-order-stage{display:flex;align-items:center;gap:10px;color:#929a90;font-size:12px;position:relative;padding:5px 0;min-height:30px}
+.chat-order-stage:not(:last-child):before{content:"";position:absolute;left:8px;top:20px;height:20px;width:1px;background:#dfe5db}
+.chat-stage-dot{position:relative;display:grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid #ccd6c9;background:#fff;flex:none;font-size:10px}
+.chat-order-stage.complete{color:#466145}
+.chat-order-stage.complete .chat-stage-dot{border-color:#6a9066;background:#6a9066;color:#fff}
+.chat-order-stage.current{font-weight:800;color:var(--dark)}
+.chat-order-stage.current .chat-stage-dot{outline:2px solid #dfeade;outline-offset:2px}
+.chat-order-connection{font-size:11px;color:var(--muted);margin-top:13px;line-height:1.5}
+.chat-order-card .chat-order-view{width:100%;font-size:12px;margin-top:9px;padding:8px}
+@media(max-width:450px){
+ .chat-order-card{padding:12px;border-radius:4px 14px 14px 14px}
+ .chat-order-status{font-size:17px}.chat-order-metric{padding:8px}.chat-order-metric strong{font-size:17px}
+}

@@ -84,6 +84,16 @@ Tested romanized Hindi/English examples: `saare chicken dishes dikhao`, `300 ke 
 
 Ask `my usual` or `repeat last order` after a delivered order. The agent reads up to 50 recent same-city, non-cancelled orders belonging to the authenticated user, ranks delivered dishes by number of orders, and rechecks current menu, preferences and budget before offering choices. The user must select a dish and explicitly confirm the resulting preview; history never places an order. No new DB table is needed.
 
+### Live delivery map (G3 enhancement)
+
+Place a fresh demo order in Genie. The **Order status** panel shows the remaining estimated minutes and the separate 60-second demonstration countdown. After 45 seconds the order enters OUT_FOR_DELIVERY: each restaurant gets one moving simulated rider marker, with approximate distance remaining and ETA. SSE sends new snapshots every second, updates a single live order card in the chat (status, timeline, estimated minutes, demo countdown), and ends at DELIVERED or CANCELLED. The card's View delivery details button scrolls to the side-panel map. Switching orders pauses the previous card; Resume tracking reconnects the selected order. Reloading the page resumes the latest in-progress order for your authenticated account.
+
+- The destination and pickup coordinates are saved in a new `delivery_snapshots` table at checkout. Startup creates this table automatically in SQLite or PostgreSQL; older orders without snapshots remain readable without fabricated historical GPS.
+- Coordinates come from the dataset and the user's profile (city-centre estimate if coordinates were omitted). They are **not geocoded from the address**. Updating a profile does not change the destination for an existing order.
+- The line is a straight geographic path, not a road route. The minute estimate is based on the original prep/travel ETA, compressed into the existing 60-second demo. Actual rider GPS, road routing and traffic are not available.
+- **Show street map** optionally loads standard OpenStreetMap map tiles in the browser around the delivery area, with attribution; no API key, order ID, address string or bearer token is sent to the tile service. The tile requests disclose the viewed geographic area and browser network metadata. The schematic remains usable if tiles fail.
+- `python -m scripts.check_delivery` uses a fresh temporary SQLite database and checks ownership, immutable coordinates, multi-restaurant riders, decreasing distance/ETA, successive SSE frames, cancellation and old orders. The eight MCP tools and their schemas remain unchanged.
+
 ### Optional LLM tool-calling planner
 Without a key, the tested deterministic planner handles common requests. Unrecognized natural language can fall back to an OpenAI-compatible LLM planner when configured, which uses the actual search_restaurants input schema via function calling. The planner runs for unfamiliar discovery requests when enabled; deterministic requests do not require a provider call. Model-derived plans return choices without adding to cart; the application owns cart changes, previews and placement. This limits unsafe model actions by design.
 
@@ -122,6 +132,8 @@ Gemini is supported through its OpenAI-compatible endpoint; use a tool-calling m
 | GET | /api/orders/{order_id} |
 | POST | /api/orders/{order_id}/cancel |
 | GET | /api/orders/{order_id}/events |
+| GET | /api/orders/{order_id}/delivery (owner-only delivery snapshot) |
+| GET | /api/orders/latest/delivery (latest owned order) |
 | POST | /api/chat (SSE) |
 | POST | /api/chat/reset |
 
@@ -131,6 +143,8 @@ Swagger documents request and response structures.
 ```bash
 python -m pytest -q
 python -m scripts.check_catalogue
+python -m scripts.check_delivery
+node scripts/check_chat_card.js
 python -m scripts.check_batch
 python -m scripts.check_agent
 python -m scripts.eval --offline
@@ -171,13 +185,13 @@ Official docs: https://render.com/docs/deploy-fastapi and https://py.sdk.modelco
 |---|---|
 | M1 Auth and profile | Implemented; contract tested |
 | M2 Commerce API | Implemented; seeded locally, contract tested |
-| M3 MCP remote | Implemented; official client/schema tests over actual local network HTTP passed; public deployment/Inspector check pending |
+| M3 MCP remote | Implemented; official client/schema tests over actual local network HTTP passed; local Inspector tools and lifecycle reported passed by project owner; public deployment pending |
 | M4 Agent | Implemented deterministic core, multi-turn and batch edits, read-only refinements, limited Hinglish; optional LLM API integration requires real-key test |
 | M5 Guardrails | Implemented; contract and sample intents tested |
 | M6 Evaluations | 40 intents executed, honest report included |
 | G1 Streaming and trace | Implemented |
 | G2 Preference memory | Implemented using delivered order history, with current menu/profile revalidation; tested |
-| G3 Tracking pushed into chat | Implemented SSE, browser verification pending |
+| G3 Tracking pushed into chat | Implemented authenticated SSE with simulated GPS, remaining ETA, countdown and optional street map; delivery regression passed |
 | Bonus Hinglish | Limited tested roman-script phrases |
 | Bonus voice/group/weather | Not implemented |
 

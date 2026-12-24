@@ -41,8 +41,29 @@
       <div class="summary"><div><span>Subtotal</span><strong id="subtotal">₹0</strong></div><div><span>Default budget</span><strong id="budget-display">₹500</strong></div><div class="total"><span>Total</span><strong id="total">₹0</strong></div></div>
       <button class="primary-btn" id="preview" disabled>Review order</button>
     </section>
+    <section class="panel track-panel" id="track-panel" hidden>
+      <div class="panel-heading"><h2>Order status</h2><span class="pill green" id="order-status">PLACED</span></div>
+      <div class="delivery-timing" id="delivery-timing" hidden>
+        <div><small>Estimated time remaining</small><strong id="delivery-eta">—</strong></div>
+        <div><small>Demo countdown</small><strong id="delivery-clock">—</strong></div>
+      </div>
+      <div id="delivery-map-wrap" hidden>
+        <div class="delivery-map-heading"><strong>Live delivery map</strong><span class="map-live-label" id="map-stage">Simulated</span></div>
+        <div class="delivery-map" id="delivery-map">
+          <div class="map-tiles" id="map-tiles" aria-hidden="true"></div>
+          <canvas id="route-canvas" aria-label="Simulated delivery route, restaurant pickup points, moving riders and delivery destination"></canvas>
+          <div class="map-attribution" id="map-attribution" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></div>
+        </div>
+        <div class="delivery-legend"><span><i class="legend-pickup"></i> Pickup</span><span><i class="legend-rider"></i> Rider</span><span><i class="legend-home"></i> Destination</span></div>
+        <div id="delivery-riders" class="delivery-riders"></div>
+        <button type="button" class="soft-btn street-map-btn" id="street-map">Show street map</button>
+        <p class="delivery-note">Simulated positions and straight-line paths, not live traffic or GPS. Street tiles are optional.</p>
+      </div>
+      <p class="delivery-note" id="delivery-stream-state" role="status"></p>
+      <button type="button" class="soft-btn" id="retry-tracking" hidden>Reconnect tracking</button>
+      <div class="steps" id="steps"></div><button class="soft-btn" id="cancel">Cancel order</button>
+    </section>
     <section class="panel profile-panel"><div class="panel-heading"><h2>Your preferences</h2><button class="text-btn" id="edit-profile">Edit</button></div><div id="preferences" class="preferences"><span class="tag">Vegetarian</span><span class="tag">No allergies selected</span></div><p id="address-label" class="address">Add a delivery address in your profile.</p></section>
-    <section class="panel track-panel" id="track-panel" hidden><div class="panel-heading"><h2>Order status</h2><span class="pill green" id="order-status">PLACED</span></div><div class="steps" id="steps"></div><button class="soft-btn" id="cancel">Cancel order</button></section>
     <section class="trace-panel"><details open><summary>Tool activity <span id="trace-count">0</span></summary><div id="trace" class="traces"><p>Tool calls will appear here as Genie works.</p></div></details></section>
   </aside>
 </main>
@@ -62,6 +83,7 @@
     <p class="helper">Demo orders are simulated. No payments or actual deliveries.</p>
   </form>
 </dialog>
+<script src="/assets/delivery-map.js" defer></script>
 <script src="/assets/app.js" defer></script>
 </body>
 </html>

@@ -10,6 +10,8 @@ flowchart LR
     Chat -. optional read-only function calling .-> LLM[LLM provider]
     Browser -->|REST bearer| API[Commerce REST API]
     API --> Rules[Commerce service and guardrails]
+    API --> Delivery[Delivery simulator / SSE]
+    Delivery --> DB
     MCP --> Rules
     Rules --> DB[(SQLite local / PostgreSQL deployed)]
     Chat --> DB
@@ -31,6 +33,7 @@ erDiagram
   USERS ||--o{ CONFIRMATIONS : creates
   USERS ||--o{ ORDERS : places
   CONFIRMATIONS ||--o| ORDERS : authorizes
+  ORDERS ||--o| DELIVERY_SNAPSHOTS : stores
   USERS ||--o| CHAT_STATE : remembers
 ```
 
@@ -43,6 +46,7 @@ erDiagram
 | cart_items | composite primary key (user_id, dish_id), quantity |
 | confirmations | unique random ID, user ID, cart revision, fingerprint, expiry, consumed flag |
 | orders | owner ID, unique confirmation ID, immutable item/price/address snapshot, timestamps |
+| delivery_snapshots | order ID, immutable customer coordinates, restaurant coordinates and travel estimates |
 | chat_state | per-user pending preview, temporary constraints, catalogue selection ID, pagination and clarification state |
 
 The profile budget is an integer rupee amount; no currency rounding errors from floating-point prices. Foreign keys express ownership. For SQLite development, writes use a process lock; PostgreSQL uses `SELECT ... FOR UPDATE` to guard a user's cart transaction. A unique order confirmation key prevents duplicate orders even if a replay races.
@@ -85,7 +89,7 @@ Confirmation lives in code because a prompt can be ignored, injected into, or ha
 
 ## Simulator and events
 
-A persisted placed_at timestamp advances every 15 seconds: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancellation is permitted during PLACED and ACCEPTED. The status is calculated on read, so progress survives restart without a scheduler. UI uses a separate authenticated SSE connection to receive status changes. This 60-second simulated lifecycle is not the delivery ETA.
+A persisted placed_at timestamp advances every 15 seconds: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancellation is permitted during PLACED and ACCEPTED. The status is calculated on read, so progress survives restart without a scheduler. The UI uses a separate authenticated SSE connection to receive complete delivery snapshots once per second and updates one inline card per tracked order inside the chat. The card renders existing stream frames with a progress timeline, estimated minutes, countdown and a button to view the map. One SSE connection is active at a time; earlier nonterminal cards indicate tracking is paused and can resume. The order's destination and pickups are captured in the same DB transaction as checkout. The simulator computes each rider position by interpolating from its restaurant to the checkout destination over seconds 45–60. Multi-restaurant orders use parallel riders; the longest arrival estimate is displayed. No rider account, live GPS or road routing exists. Approximate minutes remaining and accelerated demo seconds remaining are distinct; the 60-second simulation does not promise real delivery in one minute. Terminal statuses end the stream; an active order can reconnect or resume after refresh. Older orders without snapshots display status/ETA without a route. The map has an offline route view and optional attributed OpenStreetMap raster tiles requested directly by the browser only when the user enables them. Tile requests contain map tile coordinates, not credentials or address strings.
 
 ## Trade-offs and future work
 
