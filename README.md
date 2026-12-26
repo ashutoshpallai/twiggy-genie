@@ -2,6 +2,8 @@
 
 A food-ordering prototype that exposes a commerce catalogue and transactional cart/order functions as a remote, authenticated MCP server. Genie is a web-based food assistant that calls those same tools. All deliveries and orders are simulated; there are no payments.
 
+**Live app:** https://twiggy-genie-pcli.onrender.com/ · **MCP:** https://twiggy-genie-pcli.onrender.com/mcp · **Health:** https://twiggy-genie-pcli.onrender.com/health
+
 ## Quick start (Windows or Linux)
 
 Python 3.12 is recommended. The dataset supplied with the challenge is already included under `data/twiggy_genie_v1/`; IDs have not been modified.
@@ -34,7 +36,7 @@ Response: `{"token":"<random bearer token>"}`. Keep the actual token private; th
 
 ## MCP client setup
 
-Remote endpoint: `https://YOUR-HOST/mcp` (or local `http://127.0.0.1:8000/mcp`). Uses the official MCP Python SDK 1.29.0 and stateless **Streamable HTTP**. It is not a generic JSON REST endpoint.
+Remote endpoint: `https://twiggy-genie-pcli.onrender.com/mcp` (or local `http://127.0.0.1:8000/mcp`). Uses the official MCP Python SDK 1.29.0 and stateless **Streamable HTTP**. It is not a generic JSON REST endpoint.
 
 1. Obtain the evaluation token using `POST /api/eval/token`.
 2. Run `npx -y @modelcontextprotocol/inspector`.
@@ -52,7 +54,7 @@ Generic Cursor-style remote configuration (the exact client UI may vary):
 {
   "mcpServers": {
     "twiggy": {
-      "url": "https://YOUR-HOST/mcp",
+      "url": "https://twiggy-genie-pcli.onrender.com/mcp",
       "headers": { "Authorization": "Bearer REPLACE_WITH_YOUR_TOKEN" }
     }
   }
@@ -104,7 +106,7 @@ LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_MODEL=your_provider_model_id
 ```
 
-Gemini is supported through its OpenAI-compatible endpoint; use a tool-calling model ID available to your Google account. Groq or OpenRouter can also be configured with their corresponding endpoint and key. Restart the server and run `python -m scripts.check_llm` to verify the provider through the agent. Never put real keys in a code file, Git history, screenshots, or your public README. This delivery has not been tested against a real provider key. Define LLM_INPUT_PRICE and LLM_OUTPUT_PRICE (USD/million tokens) to compute billed usage estimates in future evals.
+Gemini is supported through its OpenAI-compatible endpoint; use a tool-calling model ID available to your Google account. Groq or OpenRouter can also be configured with their corresponding endpoint and key. Restart the server and run `python -m scripts.check_llm` to verify the provider through the agent. Never put real keys in a code file, Git history, screenshots, or your public README. An authenticated production Gemini smoke test on 26 December 2026 recorded one successful model request, zero model errors, 667 input tokens and 38 output tokens, without adding or ordering food. Define LLM_INPUT_PRICE and LLM_OUTPUT_PRICE (USD/million tokens) to compute billed usage estimates in future evals.
 
 ### Guardrails
 - Profile restrictions and tighter request-level constraints are enforced in Python/DB transactions, not solely in the prompt.
@@ -148,23 +150,32 @@ node scripts/check_chat_card.js
 python -m scripts.check_batch
 python -m scripts.check_agent
 python -m scripts.eval --offline
+# Offline uses a temporary SQLite database, disables external model/MCP calls,
+# and writes eval_results_offline.json without overwriting the production result.
 # Re-run against deployed URL:
-python -m scripts.eval --base-url https://YOUR-HOST
+python -m scripts.eval --base-url https://twiggy-genie-pcli.onrender.com
 ```
 
 The test suite runs one contract integration test with many assertions using the real SDK client and ASGI HTTP transport. It checks authorization, exact tool list and schemas, diet and allergen blocking, closed restaurants, budget, invalid/reused/expired/foreign confirmations, cross-user access, cart revision, login, high-value two-step confirmation, cancellation and persisted lifecycle simulation.
 
-Latest observed sample-intent evaluation (40/40 executed in local deterministic mode using temporary SQLite):
+### Measured evaluation results
 
-| Metric | Measured value |
-|---|---:|
-| Task success | 37/40 (92.5%) |
-| Constraint violations | 0 |
-| Average tool calls per intent including confirmation turn | 3.25 |
-| Average wall-clock latency, local ASGI | 130.1 ms |
-| LLM calls / estimated LLM cost | 0 / $0.00 |
+| Metric | Isolated offline, clarification fix (26 Dec 2026) | Deployed Gemini-enabled baseline, before clarification fix (26 Dec 2026) |
+|---|---:|---:|
+| Cases executed | 40 | 40 |
+| Task success | 37/40 (92.5%) | 36/40 (90%) |
+| Constraint violations | 0 | 0 |
+| Average tool calls per intent | 3.25 | 3.27 |
+| Average wall-clock latency | 153.19 ms | 1298.39 ms |
+| Model calls | 0 | 1 |
+| Estimated model cost (USD) | $0.00 (no calls) | Unknown (pricing not configured) |
 
-See `eval_results.json` for individual checks, not fabricated metrics. This does not predict the hidden-test score or deployed network latency. Intent 5's ₹400 profile budget prevents a group order from reaching ₹2,000; the high-value flow is tested separately with an adequate budget. Intents 15 and 29 request chicken biryani for two in Delhi and Pune, respectively; the supplied open restaurant catalogue contains no matching listing in either city. Intent 5 also has no matching open paneer biryani listing in Pune. Genie safely explains or asks about alternatives rather than inventing a dish. These are intentionally counted as task failures. Cost is zero because no provider was invoked, not because a paid LLM is free.
+The baseline production results were reported by the project owner after running the public evaluation command. The isolated offline result was measured on the updated source in a temporary database, with deliberately unusable production/provider environment overrides to test isolation. Do not treat the offline result as a new remote score. Re-run the deployed version and record its actual metrics after applying the fix. Use `eval_results.json` for remote results and `eval_results_offline.json` for isolated offline results.
+
+- Intent 4 ("something nice") originally returned suggestions with the model enabled rather than a clarification. A deterministic ambiguity check now asks one question for vague, unspecified food requests, without bypassing the LLM for explicit requests to surprise/recommend. The new regression test uses a mock model; the updated version must also be verified on the deployed service.
+- Intent 5's ₹400 profile budget prevents a group order from reaching ₹2,000; the high-value flow is tested separately with an adequate budget. The catalogue also has no matching open paneer biryani listing for this request in Pune.
+- Intents 15 and 29 request chicken biryani for two in Delhi and Pune; the supplied open restaurant catalogue contains no matching listing in either city. Genie explains or offers safe alternatives rather than inventing a dish. They remain task failures.
+- The project owner reported a passing local pytest contract suite, the production authenticated MCP tool checks and live Gemini smoke test. No early/unauthorized order or constraint violation was recorded in the 40-intent evaluation. These results do not predict hidden-test scores.
 
 ## Deployment
 
@@ -185,8 +196,8 @@ Official docs: https://render.com/docs/deploy-fastapi and https://py.sdk.modelco
 |---|---|
 | M1 Auth and profile | Implemented; contract tested |
 | M2 Commerce API | Implemented; seeded locally, contract tested |
-| M3 MCP remote | Implemented; official client/schema tests over actual local network HTTP passed; local Inspector tools and lifecycle reported passed by project owner; public deployment pending |
-| M4 Agent | Implemented deterministic core, multi-turn and batch edits, read-only refinements, limited Hinglish; optional LLM API integration requires real-key test |
+| M3 MCP remote | Implemented; real local Inspector and public HTTP MCP checks reported passed by the project owner |
+| M4 Agent | Implemented deterministic core, multi-turn and batch edits, read-only refinements, limited Hinglish; live Gemini smoke test passed |
 | M5 Guardrails | Implemented; contract and sample intents tested |
 | M6 Evaluations | 40 intents executed, honest report included |
 | G1 Streaming and trace | Implemented |
@@ -199,6 +210,6 @@ Official docs: https://render.com/docs/deploy-fastapi and https://py.sdk.modelco
 
 The core project was generated with ChatGPT assistance, including architecture, implementation, tests, documentation and a first eval run. The project owner must review and independently understand the code, run local checks, supply deployment accounts and provider credentials, and record any subsequent AI assistance truthfully before submission. Do not claim to have independently authored code that you did not write or review.
 
-Additional AI-assisted improvements include catalogue pagination, atomic multi-dish additions, Windows UTF-8 compatibility, conversation and limited Hinglish support, preference memory, and regression tests. Local external HTTP and deterministic tests passed; user-reported GitHub Actions check passed before these updates. Remaining: verified public deployment, commit history reflecting actual development, real-provider evaluation, browser visual validation and independent MCP Inspector test. The DB schema is initialized with SQLAlchemy create_all (not a versioned Alembic migration workflow); add migrations before schema changes in a long-lived production service. Single worker recommended; rate limiting, automatic account expiry/cleanup, production monitoring, real geocoding, cross-contamination verification and payment infrastructure are out of scope.
+Additional AI-assisted improvements include catalogue pagination, atomic multi-dish additions, Windows UTF-8 compatibility, conversation and limited Hinglish support, preference memory, and regression tests. Local external HTTP and deterministic tests passed; user-reported GitHub Actions check passed before these updates. Public Render deployment, real-provider Gemini smoke test and 40-intent production baseline subsequently verified. The final AI-assisted changes include deterministic clarification for vague requests and a truly isolated offline eval mode with separate output; the updated remote result remains to be measured. The project owner should confirm credential rotation, final commit history, live browser behavior and hosting availability before submission. The DB schema is initialized with SQLAlchemy create_all (not a versioned Alembic migration workflow); add migrations before schema changes in a long-lived production service. Single worker recommended; rate limiting, automatic account expiry/cleanup, production monitoring, real geocoding, cross-contamination verification and payment infrastructure are out of scope.
 
 See ARCHITECTURE.md and CONVERSATION_GUIDE.md for implementation and testing details.

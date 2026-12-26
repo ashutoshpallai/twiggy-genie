@@ -38,6 +38,15 @@ OTHER_REQUEST = re.compile(r"\b(?:other|different|alternatives?)\b", re.I)
 NEXT_PAGE = re.compile(r"^(?:show more(?: dishes| results| options)?|more(?: dishes| results| options)?|next(?: page)?)\s*[.!]?$",re.I)
 PREVIOUS_PAGE = re.compile(r"^(?:previous(?: page)?|back|prev(?: page)?)\s*[.!]?$",re.I)
 OPTION_CHOICE = re.compile(r"^(?:(?:add|choose|select)\s+)?options?\s+(.+?)[.! ]*$",re.I)
+# A vague adjective alone is not a food choice. Ask before the model can
+# invent a cuisine, rating threshold or other restriction. Explicit delegation
+# ("surprise me") and concrete food/preferences still use normal discovery.
+VAGUE_FOOD_REQUEST = re.compile(
+    r"^(?:(?:please\s+)?(?:i\s+(?:want|need|would like|feel like)|(?:get|give|find)(?:\s+me)?|order)\s+)?"
+    r"(?:(?:something|anything)(?:\s+(?:nice|good|tasty|delicious|yummy|different))?"
+    r"|(?:some\s+)?food|what should i eat)(?:\s+(?:to eat|please))?[.!? ]*$",
+    re.I,
+)
 
 def parse_option_selection(text):
     """Parse an exact numbered list; no partial acceptance of invalid input."""
@@ -610,6 +619,10 @@ async def run_turn(uid,token,text,emit,stats,catalogue_id=None):
                     if plan["max_spice"] is not None: prior.pop("min_spice",None)
                     if not requested_name: requested_name=state.get("last_dish_query","")
                     args={**prior,**args}
+                if not args and not plan["broad"] and not wants_alternatives and VAGUE_FOOD_REQUEST.fullmatch(lower):
+                    state["awaiting_clarification"]=True
+                    save_state(uid,state)
+                    return "What kind of food would you like, or what is your budget?","clarify"
                 optional=None if wants_browse or args or plan["broad"] else await model_search_plan(raw_text,profile,session,emit,stats)
                 if optional and "args" in optional:
                     suggestions={k:v for k,v in optional["args"].items() if k in ("query","cuisine","max_price","min_rating","max_eta_minutes","min_spice","max_spice","sort_by") and v is not None}

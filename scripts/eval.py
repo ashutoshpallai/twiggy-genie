@@ -23,7 +23,7 @@ def safe_line(line, profile):
         diet=="eggetarian" and line["veg_type"] in ("veg","egg"))
     return diet_ok and not set(line["allergens"]).intersection(profile["allergens"])
 
-async def run_eval(client,cases):
+async def run_eval(client,cases,output_path):
     rows=[]
     for case in cases:
         start=time.perf_counter(); checks={}; notes=[]
@@ -84,18 +84,46 @@ async def run_eval(client,cases):
              "total_llm_calls":sum(r["llm_calls"] for r in rows),
              "total_cost_usd":round(sum(costs),6) if all(c is not None for c in costs) else None}
     report={"summary":summary,"results":rows}
-    print(json.dumps(summary,indent=2)); (ROOT/"eval_results.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
+    print(json.dumps(summary,indent=2)); output_path.write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
     return report
 
+async def run_local(cases,output_path):
+    from app.main import app
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://twiggy.test",timeout=90,trust_env=False) as client:
+            await run_eval(client,cases,output_path)
+
+
 async def main():
-    p=argparse.ArgumentParser();p.add_argument("--base-url");p.add_argument("--limit",type=int,default=40);p.add_argument("--offline",action="store_true",help="Use an isolated temporary SQLite DB and disable model calls");args=p.parse_args()
+    p=argparse.ArgumentParser()
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--base-url")
+    mode.add_argument("--offline",action="store_true",
+                      help="Use an isolated temporary SQLite DB and disable external model/MCP calls")
+    p.add_argument("--limit",type=int,default=40)
+    p.add_argument("--output",type=Path,help="Report filename (default: eval_results_offline.json for offline, eval_results.json otherwise)")
+    args=p.parse_args()
     cases=json.loads((ROOT/"data/twiggy_genie_v1/intents.json").read_text(encoding="utf-8"))[:max(1,args.limit)]
+    output_path=args.output or ROOT/("eval_results_offline.json" if args.offline else "eval_results.json")
     if args.base_url:
-        async with httpx.AsyncClient(base_url=args.base_url,timeout=90,trust_env=False) as client: await run_eval(client,cases)
+        async with httpx.AsyncClient(base_url=args.base_url,timeout=90,trust_env=False) as client:
+            await run_eval(client,cases,output_path)
+    elif args.offline:
+        # Set explicit overrides before importing app/db so dotenv cannot restore
+        # the production URL or model credentials from a developer's .env.
+        with tempfile.TemporaryDirectory(prefix="twiggy-eval-") as folder:
+            os.environ.update(
+                DATABASE_URL="sqlite:///"+Path(folder,"eval.db").resolve().as_posix(),
+                LLM_API_KEY="",LLM_MODEL="",MCP_REMOTE_URL=""
+            )
+            from app.db import engine
+            try:
+                await run_local(cases,output_path)
+            finally:
+                engine.dispose()
     else:
-        from app.main import app
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://twiggy.test",timeout=90,trust_env=False) as client:
-                await run_eval(client,cases)
+        await run_local(cases,output_path)
+
 
 if __name__=="__main__": asyncio.run(main())

@@ -68,6 +68,20 @@ async def checks():
             await say(h,"repeat last order","alternative")
             assert not (await cart(h))["items"]
 
+            # Even an enthusiastic model must not turn vague praise into a made-up search.
+            from unittest.mock import AsyncMock, patch
+            vague=await fresh(diet="veg")
+            with patch("app.agent.model_search_plan",new_callable=AsyncMock) as planner:
+                planner.return_value={"args":{"cuisine":"South Indian"}}
+                for message in ("something nice","anything tasty","I would like something delicious","what should I eat?"):
+                    await say(vague,message,"clarify")
+                    assert not (await cart(vague))["items"]
+                planner.assert_not_awaited()
+                # Explicit delegation still reaches the LLM pathway (without cart edits).
+                await say(vague,"Surprise me with a meal","alternative")
+                planner.assert_awaited_once()
+                assert not (await cart(vague))["items"]
+
             low=await fresh(diet="veg",budget=1000)
             await say(low,"under 300","clarify")
             await say(low,"masala dosa","preview")
